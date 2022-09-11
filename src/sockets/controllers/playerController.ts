@@ -1,30 +1,26 @@
-import { Request, Response } from "express";
-
 import { socketIO } from "../socket";
 
 const PLAYER_STARTING_POSITION = {
   PLAYER_STARTING_X: 5,
   PLAYER_STARTING_Y: 19,
 };
-  
+
 const MAP_DIMENSIONS = {
   MAX_WIDTH: 10,
   MAX_HEIGHT: 20,
 };
 
-let playerCurrentPositionObject = {
-  playerCurrentX: PLAYER_STARTING_POSITION.PLAYER_STARTING_X,
-  playerCurrentY: PLAYER_STARTING_POSITION.PLAYER_STARTING_Y,
-};
+let playerPositionsMap = new Map();
+``;
 
-let playerPositionsMap = new Map();``
-
-socketIO.on("connection", (socket) => {
+const playerSocket = socketIO.on("connection", (socket) => {
   console.log(`⚡: ${socket.id} user just connected!`);
+  console.log(typeof socket, "typeofSocket");
 
-  let selectedPlayerStartingPosition = structuredClone(
-    playerCurrentPositionObject
-  );
+  let selectedPlayerStartingPosition = {
+    playerCurrentX: PLAYER_STARTING_POSITION.PLAYER_STARTING_X,
+    playerCurrentY: PLAYER_STARTING_POSITION.PLAYER_STARTING_Y,
+  };
 
   playerPositionsMap.set(socket.id, selectedPlayerStartingPosition);
 
@@ -61,3 +57,5 @@ const movePlayerRightFunction = (_socket: any) => {
   }
   _socket.emit("updatePlayerPosition", selectedPlayerPosition);
 };
+
+export { playerSocket };
