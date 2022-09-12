@@ -1,10 +1,15 @@
 export interface ServerToClientEvents {
   updatePlayerPosition: (newPlayerPosition: playerPositionI) => void;
+  createLaser: (createdLaser: {
+    laserIndex: number;
+    laserPosition: laserPositionI;
+  }) => void;
 }
 
 export interface ClientToServerEvents {
   movePlayerLeft: () => void;
   movePlayerRight: () => void;
+  fireLaser: () => void;
 }
 
 export interface InterServerEvents {
@@ -18,4 +23,9 @@ export interface SocketData {
 interface playerPositionI {
   playerCurrentX: number;
   playerCurrentY: number;
+}
+
+export interface laserPositionI {
+  laserX: number;
+  laserY: number;
 }
