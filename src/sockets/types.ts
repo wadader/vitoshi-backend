@@ -20,7 +20,7 @@ export interface SocketData {
   player_id: number;
 }
 
-interface playerPositionI {
+export interface playerPositionI {
   playerCurrentX: number;
   playerCurrentY: number;
 }
@@ -28,4 +28,8 @@ interface playerPositionI {
 export interface laserPositionI {
   laserX: number;
   laserY: number;
+}
+
+export interface hasEmitObjectI {
+  emit: any;
 }
