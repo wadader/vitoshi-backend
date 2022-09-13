@@ -56,6 +56,8 @@ const fireLaserFunction = <SocketType extends hasEmitObjectI>(
     laserIndex: createdLaserIndex,
     laserPosition: _selectedPlayerLasersArr[createdLaserIndex],
   });
+
+  progressLaserFunc(_socket, _selectedPlayerLasersArr, createdLaserIndex);
 };
 
 const movePlayerLeftFunction = <SocketType extends hasEmitObjectI>(
@@ -80,19 +82,27 @@ const movePlayerRightFunction = <SocketType extends hasEmitObjectI>(
   _socket.emit("updatePlayerPosition", _selectedPlayerPosition);
 };
 
-// const travelLaserFunc = (_socket: typeof socket, _laser:any) => {
+const progressLaserFunc = <SocketType extends hasEmitObjectI>(
+  _socket: SocketType,
+  selectedPlayerLasersArr: laserPositionI[],
+  laserIndex: number
+) => {
+  console.log("Moving Laser");
 
-//     SelectedPlayerLasersArr.push({
-//       laserX: playerCurrentX,
-//       laserY: playerCurrentY - 1,
-//     }) - 1;
+  const selectedPlayerLaser = selectedPlayerLasersArr[laserIndex];
 
-//   console.log(createdLaserIndex, "createdLaserIndex");
-
-//   _socket.emit("createLaser", {
-//     laserIndex: createdLaserIndex,
-//     laserPosition: SelectedPlayerLasersArr[createdLaserIndex],
-//   });
-// };
+  if (selectedPlayerLaser.laserY < 1) {
+    console.log("laser reached end");
+  } else {
+    setTimeout(function () {
+      selectedPlayerLaser.laserY--;
+      _socket.emit("updateLaserPosition", {
+        selectedPlayerLaser,
+        laserIndex, 
+      });
+      progressLaserFunc(_socket, selectedPlayerLasersArr, laserIndex);
+    }, 100);
+  }
+};
 
 export { playerSocket };
