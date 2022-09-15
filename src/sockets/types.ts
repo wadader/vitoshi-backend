@@ -4,6 +4,11 @@ export interface ServerToClientEvents {
     laserIndex: number;
     laserPosition: laserPositionI;
   }) => void;
+  createEnemy: (createdEnemy: {
+    enemyIndex: number;
+    enemyPosition: enemyPositionI | null;
+  }) => void;
+
 }
 
 export interface ClientToServerEvents {
@@ -28,6 +33,11 @@ export interface playerPositionI {
 export interface laserPositionI {
   laserX: number;
   laserY: number;
+}
+
+export interface enemyPositionI {
+  enemyX: number;
+  enemyY: number;
 }
 
 export interface hasEmitObjectI {
