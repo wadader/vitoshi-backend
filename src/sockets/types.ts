@@ -40,6 +40,17 @@ export interface enemyPositionI {
   enemyY: number;
 }
 
+export interface gameElement {
+  elementType: "enemy" | "laser" |"player"
+  elementIndex: number;
+}
+
+export type gameMapType = (gameElement|null)[][];
+
 export interface hasEmitObjectI {
   emit: any;
+}
+
+export interface isGeneratingEnemiesObjI {
+  isGeneratingEnemies: boolean
 }
