@@ -45,7 +45,8 @@ export const createLaserFunction = <SocketType extends hasEmitObjectI>(
       _selectedGameMapArr
     );
   } else {
-    console.log("collission incoming");
+    console.log("created laser will collide");
+    
   }
 };
 
@@ -80,41 +81,46 @@ export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
   const _selectedPlayerLaser = _selectedPlayerLasersArr[_laserIndex];
 
   if (_selectedPlayerLaser) {
-    if (_selectedPlayerLaser.laserY < 0) { //has travelled past end of map?
+    console.log(_selectedPlayerLaser.laserY, "kaser y");
+    if (_selectedPlayerLaser.laserY === 0) {       //has travelled past end of map?
 
-      destroyLaserFunc(
-        _socket,
-        _selectedPlayerLasersArr,
-        _laserIndex,
-        _selectedGameMapArr
-      );
+
+      setTimeout(() => {
+      _socket.emit("updateLaserPosition", {
+        selectedPlayerLaser: {
+          laserX: _selectedPlayerLaser.laserX,
+          laserY: _selectedPlayerLaser.laserY - 1,
+        },
+        laserIndex: _laserIndex,
+      });
+
+      destroyLaserFunc(_socket,_selectedPlayerLasersArr,_laserIndex,_selectedGameMapArr);
+    
+      }, 100);
+
+
+
     } else {
       setTimeout(function () {
-
-        //  clear current block
-        _selectedGameMapArr[_selectedPlayerLaser.laserX][
-          _selectedPlayerLaser.laserY
-        ] = null;
-
-        //move to next block
-        _selectedPlayerLaser.laserY--;
-
-        _socket.emit("updateLaserPosition", {
-          selectedPlayerLaser: _selectedPlayerLaser,
-          laserIndex: _laserIndex,
-        });
-
         if (
-          // is last block?
-          _selectedPlayerLaser.laserY === 0
-        ) {
-          //do nothing
-        } else if (
           //Is next block in laser's path clear?
           _selectedGameMapArr[_selectedPlayerLaser.laserX][
             _selectedPlayerLaser.laserY - 1
           ] === null
         ) {
+          //  clear current block
+          _selectedGameMapArr[_selectedPlayerLaser.laserX][
+            _selectedPlayerLaser.laserY
+          ] = null;
+
+          //move to next block
+          _selectedPlayerLaser.laserY--;
+
+          _socket.emit("updateLaserPosition", {
+            selectedPlayerLaser: _selectedPlayerLaser,
+            laserIndex: _laserIndex,
+          });
+
           //update map with new laser position
           _selectedGameMapArr[_selectedPlayerLaser.laserX][
             _selectedPlayerLaser.laserY
@@ -124,8 +130,10 @@ export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
           };
         } else {
           console.log("colliding with something");
+          console.log(_selectedPlayerLaser.laserY, "second");
           return;
         }
+
         progressLaserFunc(
           _socket,
           _selectedPlayerLasersArr,
