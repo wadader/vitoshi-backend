@@ -7,13 +7,15 @@ import {
   gameElement,
   gameMapType,
 } from "../../types";
+import { playerLaserDestroysEnemy } from "./interactions";
 import { printMap } from "./playerController";
 
 export const createLaserFunction = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
   _selectedPlayerPosition: playerPositionI,
-  _selectedPlayerLasersArr: laserPositionI[],
-  _selectedGameMapArr: gameMapType
+  _selectedPlayerLasersArr: (laserPositionI | null)[],
+  _selectedGameMapArr: gameMapType,
+  _selectedGameEnemiesArr: (enemyPositionI | null)[]
 ): void => {
   let { playerCurrentX, playerCurrentY } = _selectedPlayerPosition;
 
@@ -25,28 +27,31 @@ export const createLaserFunction = <SocketType extends hasEmitObjectI>(
     }) - 1;
 
   const laserPosition = _selectedPlayerLasersArr[createdLaserIndex];
-  if (
-    _selectedGameMapArr[laserPosition.laserX][laserPosition.laserY] === null
-  ) {
-    _selectedGameMapArr[laserPosition.laserX][laserPosition.laserY] = {
-      elementType: "laser",
-      elementIndex: createdLaserIndex,
-    };
 
-    _socket.emit("createLaser", {
-      laserIndex: createdLaserIndex,
-      laserPosition: laserPosition,
-    });
+  if (laserPosition) {
+    if (
+      _selectedGameMapArr[laserPosition.laserX][laserPosition.laserY] === null
+    ) {
+      _selectedGameMapArr[laserPosition.laserX][laserPosition.laserY] = {
+        elementType: "laser",
+        elementIndex: createdLaserIndex,
+      };
 
-    progressLaserFunc(
-      _socket,
-      _selectedPlayerLasersArr,
-      createdLaserIndex,
-      _selectedGameMapArr
-    );
-  } else {
-    console.log("created laser will collide");
-    
+      _socket.emit("createLaser", {
+        laserIndex: createdLaserIndex,
+        laserPosition: laserPosition,
+      });
+
+      progressLaserFunc(
+        _socket,
+        _selectedPlayerLasersArr,
+        createdLaserIndex,
+        _selectedGameMapArr,
+        _selectedGameEnemiesArr
+      );
+    } else {
+      console.log("created laser will collide");
+    }
   }
 };
 
@@ -76,30 +81,31 @@ export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
   _selectedPlayerLasersArr: (null | laserPositionI)[],
   _laserIndex: number,
-  _selectedGameMapArr: gameMapType
+  _selectedGameMapArr: gameMapType,
+  _selectedGameEnemiesArr: (null | enemyPositionI)[]
 ) => {
   const _selectedPlayerLaser = _selectedPlayerLasersArr[_laserIndex];
 
   if (_selectedPlayerLaser) {
-    console.log(_selectedPlayerLaser.laserY, "kaser y");
-    if (_selectedPlayerLaser.laserY === 0) {       //has travelled past end of map?
-
+    if (_selectedPlayerLaser.laserY === 0) {
+      //has travelled past end of map?
 
       setTimeout(() => {
-      _socket.emit("updateLaserPosition", {
-        selectedPlayerLaser: {
-          laserX: _selectedPlayerLaser.laserX,
-          laserY: _selectedPlayerLaser.laserY - 1,
-        },
-        laserIndex: _laserIndex,
-      });
+        _socket.emit("updateLaserPosition", {
+          selectedPlayerLaser: {
+            laserX: _selectedPlayerLaser.laserX,
+            laserY: _selectedPlayerLaser.laserY - 1,
+          },
+          laserIndex: _laserIndex,
+        });
 
-      destroyLaserFunc(_socket,_selectedPlayerLasersArr,_laserIndex,_selectedGameMapArr);
-    
+        destroyLaserFunc(
+          _socket,
+          _selectedPlayerLasersArr,
+          _laserIndex,
+          _selectedGameMapArr
+        );
       }, 100);
-
-
-
     } else {
       setTimeout(function () {
         if (
@@ -129,8 +135,26 @@ export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
             elementIndex: _laserIndex,
           };
         } else {
-          console.log("colliding with something");
-          console.log(_selectedPlayerLaser.laserY, "second");
+          const collidingElementX = _selectedPlayerLaser.laserX;
+          const collidingElementY = _selectedPlayerLaser.laserY - 1;
+
+          const collidingElement =
+            _selectedGameMapArr[collidingElementX][collidingElementY];
+
+          if (collidingElement) {
+            if (collidingElement.elementType === "enemy") {
+              //playerlaserdestroysenemy
+              playerLaserDestroysEnemy(
+                _socket,
+                _selectedPlayerLasersArr,
+                _laserIndex,
+                _selectedGameEnemiesArr,
+                collidingElement.elementIndex,
+                _selectedGameMapArr
+              );
+            }
+          }
+
           return;
         }
 
@@ -138,7 +162,8 @@ export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
           _socket,
           _selectedPlayerLasersArr,
           _laserIndex,
-          _selectedGameMapArr
+          _selectedGameMapArr,
+          _selectedGameEnemiesArr
         );
       }, 100);
     }

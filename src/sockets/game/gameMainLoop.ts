@@ -1,9 +1,5 @@
 import { socketIO } from "../socket";
-import {
-  createLaserFunction,
-  progressLaserFunc,
-  destroyLaserFunc,
-} from "./controllers/laserController";
+import { createLaserFunction } from "./controllers/laserController";
 import {
   movePlayerLeftFunction,
   movePlayerRightFunction,
@@ -17,7 +13,6 @@ import { PLAYER_STARTING_POSITION, MAP_DIMENSIONS } from "./GAME_CONSTANTS";
 import {
   laserPositionI,
   //   playerPositionI,
-  hasEmitObjectI,
   enemyPositionI,
   //   gameElement,
   gameMapType,
@@ -33,7 +28,6 @@ const gameSocket = socketIO.on("connection", (socket) => {
     (_) => Array(MAP_DIMENSIONS.MAX_HEIGHT).fill(null)
   );
 
-
   let selectedGameLasersArr: laserPositionI[] = [];
 
   let selectedGameEnemiesArr: enemyPositionI[] = [];
@@ -47,7 +41,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     playerCurrentY: PLAYER_STARTING_POSITION.PLAYER_STARTING_Y,
   };
 
-  let enemyCreationDelay = 2000;
+  let enemyCreationDelay = 1000;
 
   selectedGameMapArr[selectedGamePlayerPosition.playerCurrentX][
     selectedGamePlayerPosition.playerCurrentY
@@ -79,11 +73,18 @@ const gameSocket = socketIO.on("connection", (socket) => {
       socket,
       selectedGamePlayerPosition,
       selectedGameLasersArr,
-      selectedGameMapArr
+      selectedGameMapArr,
+      selectedGameEnemiesArr
     );
   });
 
-  // generateRandomEnemy(socket, selectedGameEnemiesArr, enemyCreationDelay,isGeneratingEnemiesObject);
+  generateRandomEnemy(
+    socket,
+    selectedGameEnemiesArr,
+    enemyCreationDelay,
+    isGeneratingEnemiesObject,
+    selectedGameMapArr
+  );
 
   socket.on("disconnect", () => {
     console.log("🔥: A user disconnected");
