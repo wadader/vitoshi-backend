@@ -4,17 +4,12 @@ import {
   movePlayerLeftFunction,
   movePlayerRightFunction,
 } from "./controllers/playerController";
-import {
-  generateRandomEnemy,
-  destroyEnemyFunc,
-} from "./controllers/enemiesController";
+import { generateRandomEnemy } from "./controllers/enemiesController";
 import { PLAYER_STARTING_POSITION, MAP_DIMENSIONS } from "./GAME_CONSTANTS";
 
 import {
-  laserPositionI,
-  //   playerPositionI,
-  enemyPositionI,
-  //   gameElement,
+  laserI,
+  enemyI,
   gameMapType,
   isGeneratingEnemiesObjI,
 } from "../types";
@@ -23,14 +18,14 @@ const gameSocket = socketIO.on("connection", (socket) => {
   console.log(`⚡: ${socket.id} user just connected!`);
 
   // create 2d array of NULLS with MAP_DIMENSIONS. Represents the game map
-  let selectedGameMapArr: gameMapType = Array.from(
+  const selectedGameMapArr: gameMapType = Array.from(
     Array(MAP_DIMENSIONS.MAX_WIDTH),
     (_) => Array(MAP_DIMENSIONS.MAX_HEIGHT).fill(null)
   );
 
-  let selectedGameLasersArr: laserPositionI[] = [];
+  let gameLasersArr: laserI[] = [];
 
-  let selectedGameEnemiesArr: enemyPositionI[] = [];
+  let gameEnemiesArr: enemyI[] = [];
 
   let isGeneratingEnemiesObject: isGeneratingEnemiesObjI = {
     isGeneratingEnemies: true,
@@ -41,7 +36,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     playerCurrentY: PLAYER_STARTING_POSITION.PLAYER_STARTING_Y,
   };
 
-  let enemyCreationDelay = 1000;
+  let enemyCreationDelay = 2000;
 
   selectedGameMapArr[selectedGamePlayerPosition.playerCurrentX][
     selectedGamePlayerPosition.playerCurrentY
@@ -72,22 +67,23 @@ const gameSocket = socketIO.on("connection", (socket) => {
     createLaserFunction(
       socket,
       selectedGamePlayerPosition,
-      selectedGameLasersArr,
+      gameLasersArr,
       selectedGameMapArr,
-      selectedGameEnemiesArr
+      gameEnemiesArr
     );
   });
 
   generateRandomEnemy(
     socket,
-    selectedGameEnemiesArr,
+    gameEnemiesArr,
     enemyCreationDelay,
     isGeneratingEnemiesObject,
-    selectedGameMapArr
+    selectedGameMapArr,
+    gameLasersArr
   );
 
-  socket.on("disconnect", () => {
-    console.log("🔥: A user disconnected");
+  socket.on("disconnect", (reason) => {
+    console.log("🔥: A user disconnected for reason:" + reason);
     isGeneratingEnemiesObject.isGeneratingEnemies = false;
   });
 });
