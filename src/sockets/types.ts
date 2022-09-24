@@ -59,9 +59,9 @@ export interface gameElement {
   isActive: boolean;
 }
 
-export interface gameMapObject {
-  gameMapArr: gameMapType;
-}
+// export interface gameMapObject {
+//   gameMapArr: gameMapType;
+// }
 
 export type gameMapType = (gameElement | null)[][];
 

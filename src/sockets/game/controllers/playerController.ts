@@ -33,6 +33,7 @@ export const movePlayerRightFunction = <SocketType extends hasEmitObjectI>(
   let { playerCurrentX, playerCurrentY } = _selectedPlayerPosition;
 
   if (playerCurrentX !== MAP_DIMENSIONS.MAX_WIDTH - 1) {
+    
     _gameMap[playerCurrentX][playerCurrentY] = null;
     _selectedPlayerPosition.playerCurrentX = playerCurrentX + 1;
     _gameMap[_selectedPlayerPosition.playerCurrentX][playerCurrentY] = {

@@ -4,7 +4,7 @@ import {
   movePlayerLeftFunction,
   movePlayerRightFunction,
 } from "./controllers/playerController";
-import { generateRandomEnemy } from "./controllers/enemiesController";
+import { generateRandomEnemy } from "./controllers/enemyController";
 import { PLAYER_STARTING_POSITION, MAP_DIMENSIONS } from "./GAME_CONSTANTS";
 
 import {
@@ -12,21 +12,16 @@ import {
   enemyI,
   gameMapType,
   isGeneratingEnemiesObjI,
-  gameMapObject,
 } from "../types";
 
 const gameSocket = socketIO.on("connection", (socket) => {
   console.log(`⚡: ${socket.id} user just connected!`);
 
   // create 2d array of NULLS with MAP_DIMENSIONS. Represents the game map
-  const selectedGameMapArr: gameMapType = Array.from(
+  const gameMapGrid: gameMapType = Array.from(
     Array(MAP_DIMENSIONS.MAX_WIDTH),
     (_) => Array(MAP_DIMENSIONS.MAX_HEIGHT).fill(null)
   );
-
-  const gameMapObject: gameMapObject = {
-    gameMapArr: selectedGameMapArr,
-  };
 
   let gameLasersArr: laserI[] = [];
 
@@ -43,7 +38,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
 
   let enemyCreationDelay = 2000;
 
-  selectedGameMapArr[selectedGamePlayerPosition.playerCurrentX][
+  gameMapGrid[selectedGamePlayerPosition.playerCurrentX][
     selectedGamePlayerPosition.playerCurrentY
   ] = {
     elementType: "player",
@@ -61,7 +56,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     movePlayerLeftFunction(
       socket,
       selectedGamePlayerPosition,
-      selectedGameMapArr
+      gameMapGrid
     );
   });
 
@@ -69,7 +64,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     movePlayerRightFunction(
       socket,
       selectedGamePlayerPosition,
-      selectedGameMapArr
+      gameMapGrid
     );
   });
 
@@ -78,7 +73,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
       socket,
       selectedGamePlayerPosition,
       gameLasersArr,
-      gameMapObject,
+      gameMapGrid,
       gameEnemiesArr
     );
   });
@@ -88,7 +83,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     gameEnemiesArr,
     enemyCreationDelay,
     isGeneratingEnemiesObject,
-    gameMapObject
+    gameMapGrid
   );
 
   socket.on("disconnect", (reason) => {
