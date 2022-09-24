@@ -13,10 +13,6 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
   _isGeneratingEnemiesObject: isGeneratingEnemiesObjI,
   _gameMapGrid: gameMapType
 ) => {
-  console.log(
-    "creating a new enemy after a delay of " + _enemyCreationDelay + " ms"
-  );
-
   if (_isGeneratingEnemiesObject.isGeneratingEnemies) {
     let createdEnemyIndex = _enemiesIndexObject.enemiesIndex++;
 
@@ -35,8 +31,13 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
 
       //if creation position is clear
       if (_gameMapGrid[newEnemyX][0] === null) {
-        
-        newEnemyCreationDelay = _enemyCreationDelay + 3.1 ** createdEnemyIndex;
+        //this formula, makes the gap between created enemies shorter on each iteration, but also makes the difference between the old and new gap smaller.
+        // so basically, increasing speed of creation, but slower acceleration
+        newEnemyCreationDelay =
+          _enemyCreationDelay - 1000 * (1 / (createdEnemyIndex + 15));
+
+        // console.log(newEnemyCreationDelay, "newEnemyCreationDelay");
+
         // _enemyCreationDelay + 100;
         if (newEnemyCreationDelay < 250) {
           newEnemyCreationDelay = 250;
@@ -65,14 +66,6 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
         });
 
         progressEnemyFunc(_socket, _gameMapGrid, createdEnemyElement);
-
-        // generateRandomEnemy(
-        //   _socket,
-        //   _enemyCreationDelay,
-        //   _enemiesndexObject,
-        //   _isGeneratingEnemiesObject,
-        //   _gameMapGrid
-        // );
       } else {
         console.log("created enemy will collide");
       }

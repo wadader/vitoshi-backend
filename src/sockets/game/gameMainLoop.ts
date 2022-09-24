@@ -12,6 +12,7 @@ import {
   gameMapType,
   isGeneratingEnemiesObjI,
   lasersIndexObjectI,
+  scoreObjectI,
 } from "../types";
 
 const gameSocket = socketIO.on("connection", (socket) => {
@@ -29,6 +30,10 @@ const gameSocket = socketIO.on("connection", (socket) => {
 
   let enemiesIndexObject: enemiesIndexObjectI = {
     enemiesIndex: 0,
+  };
+
+  let scoreObject: scoreObjectI = {
+    score: 0,
   };
 
   let isGeneratingEnemiesObject: isGeneratingEnemiesObjI = {
@@ -69,7 +74,8 @@ const gameSocket = socketIO.on("connection", (socket) => {
       socket,
       gamePlayerPosition,
       gameMapGrid,
-      lasersIndexObject
+      lasersIndexObject,
+      scoreObject
     );
   });
 

@@ -4,6 +4,7 @@ import {
   gameMapType,
   gameElement,
   lasersIndexObjectI,
+  scoreObjectI,
 } from "../../types";
 import { playerLaserDestroysEnemy } from "./interactions";
 
@@ -11,7 +12,8 @@ export const createLaserFunction = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
   _selectedPlayerPosition: playerPositionI,
   _gameMapGrid: gameMapType,
-  _lasersIndexObject: lasersIndexObjectI
+  _lasersIndexObject: lasersIndexObjectI,
+  _scoreObject: scoreObjectI
 ): void => {
   let { playerCurrentX, playerCurrentY } = _selectedPlayerPosition;
 
@@ -50,7 +52,7 @@ export const createLaserFunction = <SocketType extends hasEmitObjectI>(
       },
     });
 
-    progressLaserFunc(_socket, _gameMapGrid, createdLaserElement);
+    progressLaserFunc(_socket, _gameMapGrid, createdLaserElement, _scoreObject);
   } else {
     console.log("created laser will collide");
   }
@@ -75,7 +77,8 @@ export const destroyLaserFunc = <SocketType extends hasEmitObjectI>(
 export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
   _gameMapGrid: gameMapType,
-  _selectedLaser: gameElement
+  _selectedLaser: gameElement,
+  _scoreObject: scoreObjectI
 ) => {
   if (_selectedLaser.isActive) {
     if (_selectedLaser.elementPosition.y === 0) {
@@ -129,12 +132,13 @@ export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
           if (collidingElement) {
             if (collidingElement.elementType === "enemy") {
               const collidingEnemy = collidingElement;
-              //playerlaserdestroysenemy
+
               playerLaserDestroysEnemy(
                 _socket,
                 collidingEnemy,
                 _selectedLaser,
-                _gameMapGrid
+                _gameMapGrid,
+                _scoreObject
               );
 
               return;
@@ -142,7 +146,7 @@ export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
           }
         }
 
-        progressLaserFunc(_socket, _gameMapGrid, _selectedLaser);
+        progressLaserFunc(_socket, _gameMapGrid, _selectedLaser, _scoreObject);
       }, 100);
     }
   } else {

@@ -44,6 +44,11 @@ export interface enemiesIndexObjectI {
   enemiesIndex: number;
 }
 
+export interface scoreObjectI {
+  score: number;
+}
+
+
 export interface gameElement {
   elementType: "enemy" | "laser" | "player";
   elementIndex: number;
