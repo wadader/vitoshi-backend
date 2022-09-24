@@ -4,19 +4,16 @@ import {
   playerPositionI,
   hasEmitObjectI,
   enemyI,
+  gameMapObject,
   gameElement,
-  gameMapType,
 } from "../../types";
-import {
-  playerLaserDestroysEnemy,
-  playerLaserDestroysEnemyNew,
-} from "./interactions";
+import { playerLaserDestroysEnemyNew } from "./interactions";
 
 export const createLaserFunction = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
   _selectedPlayerPosition: playerPositionI,
   _selectedPlayerLasersArr: (laserI | null)[],
-  _selectedGameMapArr: gameMapType,
+  _selectedGameMapObject: gameMapObject,
   _selectedGameEnemiesArr: (enemyI | null)[]
 ): void => {
   let { playerCurrentX, playerCurrentY } = _selectedPlayerPosition;
@@ -28,36 +25,39 @@ export const createLaserFunction = <SocketType extends hasEmitObjectI>(
 
   //is position in front of laser clear?
   if (
-    _selectedGameMapArr[potentialLaser.position.x][
+    _selectedGameMapObject.gameMapArr[potentialLaser.position.x][
       potentialLaser.position.y
     ] === null
   ) {
     //note createdLaserIndex. Push returns length. Then we subtract 1 to get the latest index
     const createdLaserIndex = _selectedPlayerLasersArr.push(potentialLaser) - 1;
 
-    const createdLaser = _selectedPlayerLasersArr[createdLaserIndex];
+    const createdLaserArrItem = _selectedPlayerLasersArr[createdLaserIndex];
 
-    if (createdLaser) {
-      _selectedGameMapArr[createdLaser.position.x][createdLaser.position.y] = {
+    if (createdLaserArrItem) {
+      const createdLaserElement: gameElement = {
         elementType: "laser",
         elementIndex: createdLaserIndex,
+        elementPosition: {
+          x: createdLaserArrItem.position.x,
+          y: createdLaserArrItem.position.y,
+        },
+        isActive: true,
       };
+
+      _selectedGameMapObject.gameMapArr[createdLaserArrItem.position.x][
+        createdLaserArrItem.position.y
+      ] = createdLaserElement;
 
       _socket.emit("createLaser", {
         laserIndex: createdLaserIndex,
         laserPosition: {
-          laserX: createdLaser.position.x,
-          laserY: createdLaser.position.y,
+          laserX: createdLaserArrItem.position.x,
+          laserY: createdLaserArrItem.position.y,
         },
       });
 
-      progressLaserFunc(
-        _socket,
-        _selectedPlayerLasersArr,
-        createdLaserIndex,
-        _selectedGameMapArr,
-        _selectedGameEnemiesArr
-      );
+      progressLaserFunc(_socket, _selectedGameMapObject, createdLaserElement);
     }
   } else {
     console.log("created laser will collide");
@@ -66,133 +66,104 @@ export const createLaserFunction = <SocketType extends hasEmitObjectI>(
 
 export const destroyLaserFunc = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
-  selectedPlayerLasersArr: (laserI | null)[],
-  laserIndex: number,
-  _selectedGameMapArr: gameMapType
+  laserGameElement: gameElement,
+  _selectedGameMapObject: gameMapObject
 ) => {
-  let selectedPlayerLaser = selectedPlayerLasersArr[laserIndex];
-  if (selectedPlayerLaser) {
-    if (selectedPlayerLaser.isBeingDestroyed === false) {
-      selectedPlayerLaser.isBeingDestroyed = true;
-      // _selectedGameEnemiesArr[_enemyIndex]=selectedEnemy //this might help if adjusted for lasers
+  _selectedGameMapObject.gameMapArr[laserGameElement.elementPosition.x][
+    laserGameElement.elementPosition.y
+  ] = null;
 
-      _selectedGameMapArr[selectedPlayerLaser.position.x][
-        selectedPlayerLaser.position.y
-      ] = null;
+  _socket.emit("destroyLaser", {
+    laserIndex: laserGameElement.elementIndex,
+  });
 
-      selectedPlayerLasersArr[laserIndex] = null;
-
-      _socket.emit("destroyLaser", {
-        laserIndex,
-      });
-
-      console.log("destroyed laser inside");
-    }
-  } else {
-    console.log("laser at index:" + laserIndex + " is being destroyed already");
-  }
+  console.log("destroyed laser inside");
 };
 
 export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
-  _selectedPlayerLasersArr: (null | laserI)[],
-  _laserIndex: number,
-  _selectedGameMapArr: gameMapType,
-  _selectedGameEnemiesArr: (null | enemyI)[]
+  _gameMapObject: gameMapObject,
+  _selectedLaser: gameElement
 ) => {
-  const _selectedPlayerLaser = _selectedPlayerLasersArr[_laserIndex];
+  if (_selectedLaser.isActive) {
+    if (_selectedLaser.elementPosition.y === 0) {
+      //has travelled past end of map?
 
-  if (_selectedPlayerLaser) {
-    if (_selectedPlayerLaser.isBeingDestroyed === false) {
-      if (_selectedPlayerLaser.position.y === 0) {
-        //has travelled past end of map?
+      setTimeout(() => {
+        destroyLaserFunc(_socket, _selectedLaser, _gameMapObject);
+      }, 100);
+    } else {
+      setTimeout(function () {
+        if (
+          //Is next block in laser's path clear?
+          _gameMapObject.gameMapArr[_selectedLaser.elementPosition.x][
+            _selectedLaser.elementPosition.y - 1
+          ] === null
+        ) {
+          //  clear current block
+          _gameMapObject.gameMapArr[_selectedLaser.elementPosition.x][
+            _selectedLaser.elementPosition.y
+          ] = null;
 
-        setTimeout(() => {
-          destroyLaserFunc(
-            _socket,
-            _selectedPlayerLasersArr,
-            _laserIndex,
-            _selectedGameMapArr
-          );
-        }, 100);
-      } else {
-        setTimeout(function () {
-          if (
-            //Is next block in laser's path clear?
-            _selectedGameMapArr[_selectedPlayerLaser.position.x][
-              _selectedPlayerLaser.position.y - 1
-            ] === null
-          ) {
-            //  clear current block
-            _selectedGameMapArr[_selectedPlayerLaser.position.x][
-              _selectedPlayerLaser.position.y
-            ] = null;
+          //move to next block
+          _selectedLaser.elementPosition.y--;
 
-            //move to next block
-            _selectedPlayerLaser.position.y--;
+          _socket.emit("updateLaserPosition", {
+            selectedLaserPosition: {
+              laserX: _selectedLaser.elementPosition.x,
+              laserY: _selectedLaser.elementPosition.y,
+            },
+            laserIndex: _selectedLaser.elementIndex,
+          });
 
-            _socket.emit("updateLaserPosition", {
-              selectedLaserPosition: {
-                laserX: _selectedPlayerLaser.position.x,
-                laserY: _selectedPlayerLaser.position.y,
-              },
-              laserIndex: _laserIndex,
-            });
+          //update map with new laser position
+          _gameMapObject.gameMapArr[_selectedLaser.elementPosition.x][
+            _selectedLaser.elementPosition.y
+          ] = {
+            elementType: "laser",
+            elementIndex: _selectedLaser.elementIndex,
+            elementPosition: {
+              x: _selectedLaser.elementPosition.x,
+              y: _selectedLaser.elementPosition.y,
+            },
+            isActive: true,
+          };
+        } else {
+          const collidingX = _selectedLaser.elementPosition.x;
+          const collidingY = _selectedLaser.elementPosition.y - 1;
 
-            //update map with new laser position
-            _selectedGameMapArr[_selectedPlayerLaser.position.x][
-              _selectedPlayerLaser.position.y
-            ] = {
-              elementType: "laser",
-              elementIndex: _laserIndex,
-            };
-          } else {
-            const collidingX = _selectedPlayerLaser.position.x;
-            const collidingY = _selectedPlayerLaser.position.y - 1;
+          const collidingElement =
+            _gameMapObject.gameMapArr[collidingX][collidingY];
 
-            const collidingElement =
-              _selectedGameMapArr[collidingX][collidingY];
+          console.log(collidingX, "collidingX");
+          console.log(collidingY, "collidingY");
+          console.log(collidingElement, "collidingElement");
 
-            if (collidingElement) {
-              if (collidingElement.elementType === "enemy") {
-                // you should be able to null the 2d array value in the function but can't
-                // changing it outside, this is fixing it right now but really should be in the function
-                // _selectedGameMapArr[collidingX][collidingY] = null;
+          if (collidingElement) {
+            if (collidingElement.elementType === "enemy") {
+              const collidingEnemy = collidingElement;
+              //playerlaserdestroysenemy
+              playerLaserDestroysEnemyNew(
+                _socket,
+                collidingEnemy,
+                _selectedLaser,
+                _gameMapObject
+              );
 
-                //playerlaserdestroysenemy
-                playerLaserDestroysEnemyNew(
-                  _socket,
-                  _selectedPlayerLasersArr,
-                  _laserIndex,
-                  _selectedGameEnemiesArr,
-                  collidingElement.elementIndex,
-                  _selectedGameMapArr,
-                  {
-                    collidingX,
-                    collidingY,
-                  }
-                );
-
-                return;
-
-                // printMap(_selectedGameMapArr);
-              }
+              return;
+              // printMap(_selectedGameMapArr);
             }
           }
+        }
 
-          progressLaserFunc(
-            _socket,
-            _selectedPlayerLasersArr,
-            _laserIndex,
-            _selectedGameMapArr,
-            _selectedGameEnemiesArr
-          );
-        }, 100);
-      }
-    } else {
-      console.log(
-        "laser at index:" + _laserIndex + " is being destroyed and cannot move"
-      );
+        progressLaserFunc(_socket, _gameMapObject, _selectedLaser);
+      }, 100);
     }
+  } else {
+    console.log(
+      "laser at index:" +
+        _selectedLaser.elementIndex +
+        " is being destroyed and cannot move"
+    );
   }
 };

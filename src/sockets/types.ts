@@ -46,12 +46,21 @@ interface enemyPositionI {
 
 export interface enemyI {
   position: enemyPositionI;
-  isBeingDestroyed: boolean;
+    isBeingDestroyed: boolean;
 }
 
 export interface gameElement {
   elementType: "enemy" | "laser" | "player";
   elementIndex: number;
+  elementPosition: {
+    x: number;
+    y: number;
+  };
+  isActive: boolean;
+}
+
+export interface gameMapObject {
+  gameMapArr: gameMapType;
 }
 
 export type gameMapType = (gameElement | null)[][];

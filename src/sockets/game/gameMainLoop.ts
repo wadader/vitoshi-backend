@@ -12,6 +12,7 @@ import {
   enemyI,
   gameMapType,
   isGeneratingEnemiesObjI,
+  gameMapObject,
 } from "../types";
 
 const gameSocket = socketIO.on("connection", (socket) => {
@@ -22,6 +23,10 @@ const gameSocket = socketIO.on("connection", (socket) => {
     Array(MAP_DIMENSIONS.MAX_WIDTH),
     (_) => Array(MAP_DIMENSIONS.MAX_HEIGHT).fill(null)
   );
+
+  const gameMapObject: gameMapObject = {
+    gameMapArr: selectedGameMapArr,
+  };
 
   let gameLasersArr: laserI[] = [];
 
@@ -43,6 +48,11 @@ const gameSocket = socketIO.on("connection", (socket) => {
   ] = {
     elementType: "player",
     elementIndex: 0,
+    elementPosition: {
+      x: selectedGamePlayerPosition.playerCurrentX,
+      y: selectedGamePlayerPosition.playerCurrentY,
+    },
+    isActive: true,
   };
 
   socket.emit("updatePlayerPosition", selectedGamePlayerPosition);
@@ -68,7 +78,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
       socket,
       selectedGamePlayerPosition,
       gameLasersArr,
-      selectedGameMapArr,
+      gameMapObject,
       gameEnemiesArr
     );
   });
@@ -78,8 +88,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     gameEnemiesArr,
     enemyCreationDelay,
     isGeneratingEnemiesObject,
-    selectedGameMapArr,
-    gameLasersArr
+    gameMapObject
   );
 
   socket.on("disconnect", (reason) => {

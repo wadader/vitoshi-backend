@@ -14,6 +14,11 @@ export const movePlayerLeftFunction = <SocketType extends hasEmitObjectI>(
     _gameMap[_selectedPlayerPosition.playerCurrentX][playerCurrentY] = {
       elementType: "player",
       elementIndex: 0,
+      elementPosition: {
+        x: _selectedPlayerPosition.playerCurrentX,
+        y: _selectedPlayerPosition.playerCurrentY,
+      },
+      isActive: true,
     };
   }
 
@@ -33,6 +38,11 @@ export const movePlayerRightFunction = <SocketType extends hasEmitObjectI>(
     _gameMap[_selectedPlayerPosition.playerCurrentX][playerCurrentY] = {
       elementType: "player",
       elementIndex: 0,
+      elementPosition: {
+        x: _selectedPlayerPosition.playerCurrentX,
+        y: _selectedPlayerPosition.playerCurrentY,
+      },
+      isActive: true,
     };
   }
 
