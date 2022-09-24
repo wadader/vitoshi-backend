@@ -8,10 +8,10 @@ import { generateRandomEnemy } from "./controllers/enemyController";
 import { PLAYER_STARTING_POSITION, MAP_DIMENSIONS } from "./GAME_CONSTANTS";
 
 import {
-  laserI,
-  enemyI,
+  enemiesIndexObjectI,
   gameMapType,
   isGeneratingEnemiesObjI,
+  lasersIndexObjectI,
 } from "../types";
 
 const gameSocket = socketIO.on("connection", (socket) => {
@@ -23,65 +23,60 @@ const gameSocket = socketIO.on("connection", (socket) => {
     (_) => Array(MAP_DIMENSIONS.MAX_HEIGHT).fill(null)
   );
 
-  let gameLasersArr: laserI[] = [];
+  let lasersIndexObject: lasersIndexObjectI = {
+    lasersIndex: 0,
+  };
 
-  let gameEnemiesArr: enemyI[] = [];
+  let enemiesIndexObject: enemiesIndexObjectI = {
+    enemiesIndex: 0,
+  };
 
   let isGeneratingEnemiesObject: isGeneratingEnemiesObjI = {
     isGeneratingEnemies: true,
   };
 
-  let selectedGamePlayerPosition = {
+  let gamePlayerPosition = {
     playerCurrentX: PLAYER_STARTING_POSITION.PLAYER_STARTING_X,
     playerCurrentY: PLAYER_STARTING_POSITION.PLAYER_STARTING_Y,
   };
 
   let enemyCreationDelay = 2000;
 
-  gameMapGrid[selectedGamePlayerPosition.playerCurrentX][
-    selectedGamePlayerPosition.playerCurrentY
+  gameMapGrid[gamePlayerPosition.playerCurrentX][
+    gamePlayerPosition.playerCurrentY
   ] = {
     elementType: "player",
     elementIndex: 0,
     elementPosition: {
-      x: selectedGamePlayerPosition.playerCurrentX,
-      y: selectedGamePlayerPosition.playerCurrentY,
+      x: gamePlayerPosition.playerCurrentX,
+      y: gamePlayerPosition.playerCurrentY,
     },
     isActive: true,
   };
 
-  socket.emit("updatePlayerPosition", selectedGamePlayerPosition);
+  socket.emit("updatePlayerPosition", gamePlayerPosition);
 
   socket.on("movePlayerLeft", () => {
-    movePlayerLeftFunction(
-      socket,
-      selectedGamePlayerPosition,
-      gameMapGrid
-    );
+    movePlayerLeftFunction(socket, gamePlayerPosition, gameMapGrid);
   });
 
   socket.on("movePlayerRight", () => {
-    movePlayerRightFunction(
-      socket,
-      selectedGamePlayerPosition,
-      gameMapGrid
-    );
+    movePlayerRightFunction(socket, gamePlayerPosition, gameMapGrid);
   });
 
   socket.on("fireLaser", () => {
     createLaserFunction(
       socket,
-      selectedGamePlayerPosition,
-      gameLasersArr,
+      gamePlayerPosition,
       gameMapGrid,
-      gameEnemiesArr
+      lasersIndexObject
     );
   });
 
   generateRandomEnemy(
     socket,
-    gameEnemiesArr,
     enemyCreationDelay,
+    enemiesIndexObject,
     isGeneratingEnemiesObject,
     gameMapGrid
   );

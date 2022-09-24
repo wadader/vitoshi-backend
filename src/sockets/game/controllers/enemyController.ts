@@ -1,15 +1,15 @@
 import {
   hasEmitObjectI,
   isGeneratingEnemiesObjI,
-  enemyI,
   gameElement,
   gameMapType,
+  enemiesIndexObjectI,
 } from "../../types";
 
 export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
   _socket: SocketType,
-  _selectedPlayerEnemiesArr: (enemyI | null)[],
   _enemyCreationDelay: number,
+  _enemiesIndexObject: enemiesIndexObjectI,
   _isGeneratingEnemiesObject: isGeneratingEnemiesObjI,
   _gameMapGrid: gameMapType
 ) => {
@@ -18,10 +18,12 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
   );
 
   if (_isGeneratingEnemiesObject.isGeneratingEnemies) {
+    let createdEnemyIndex = _enemiesIndexObject.enemiesIndex++;
+
     setTimeout(() => {
       const newEnemyX = Math.floor(Math.random() * 10);
 
-      const potentialEnemy: enemyI = {
+      const potentialEnemy = {
         position: {
           x: newEnemyX,
           y: 0,
@@ -29,11 +31,16 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
         isBeingDestroyed: false,
       };
 
+      let newEnemyCreationDelay = _enemyCreationDelay;
+
       //if creation position is clear
       if (_gameMapGrid[newEnemyX][0] === null) {
-        //note in index. Push returns length. Then we subtract 1 to get the latest index
-        let createdEnemyIndex =
-          _selectedPlayerEnemiesArr.push(potentialEnemy) - 1;
+        
+        newEnemyCreationDelay = _enemyCreationDelay + 3.1 ** createdEnemyIndex;
+        // _enemyCreationDelay + 100;
+        if (newEnemyCreationDelay < 250) {
+          newEnemyCreationDelay = 250;
+        }
 
         const createdEnemyElement: gameElement = {
           elementIndex: createdEnemyIndex,
@@ -49,49 +56,33 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
           createdEnemyElement.elementPosition.y
         ] = createdEnemyElement;
 
-        const createdEnemyPosition =
-          _selectedPlayerEnemiesArr[createdEnemyIndex];
+        _socket.emit("createEnemy", {
+          enemyIndex: createdEnemyIndex,
+          enemyPosition: {
+            enemyX: createdEnemyElement.elementPosition.x,
+            enemyY: createdEnemyElement.elementPosition.y,
+          },
+        });
 
-        if (createdEnemyPosition) {
-          _socket.emit("createEnemy", {
-            enemyIndex: createdEnemyIndex,
-            enemyPosition: {
-              enemyX: createdEnemyPosition.position.x,
-              enemyY: createdEnemyPosition.position.y,
-            },
-          });
+        progressEnemyFunc(_socket, _gameMapGrid, createdEnemyElement);
 
-          progressEnemyFunc(_socket, _gameMapGrid, createdEnemyElement);
-
-          let newEnemyCreationDelay =
-            // _enemyCreationDelay - 1.1 ** createdEnemyIndex;
-            _enemyCreationDelay - 100;
-          if (newEnemyCreationDelay < 250) {
-            newEnemyCreationDelay = 250;
-          }
-
-          generateRandomEnemy(
-            _socket,
-            _selectedPlayerEnemiesArr,
-            newEnemyCreationDelay,
-            _isGeneratingEnemiesObject,
-            _gameMapGrid
-          );
-        } else {
-          console.log(
-            "something went wrong creating enemy at index:" + createdEnemyIndex
-          );
-        }
+        // generateRandomEnemy(
+        //   _socket,
+        //   _enemyCreationDelay,
+        //   _enemiesndexObject,
+        //   _isGeneratingEnemiesObject,
+        //   _gameMapGrid
+        // );
       } else {
         console.log("created enemy will collide");
-        generateRandomEnemy(
-          _socket,
-          _selectedPlayerEnemiesArr,
-          _enemyCreationDelay,
-          _isGeneratingEnemiesObject,
-          _gameMapGrid
-        );
       }
+      generateRandomEnemy(
+        _socket,
+        newEnemyCreationDelay,
+        _enemiesIndexObject,
+        _isGeneratingEnemiesObject,
+        _gameMapGrid
+      );
     }, _enemyCreationDelay);
   } else {
     return;
@@ -119,9 +110,7 @@ export const progressEnemyFunc = <SocketType extends hasEmitObjectI>(
             _selectedEnemy.elementPosition.y
           ] = null;
 
-          //move to next block
-
-          //update map with new laser position
+          //update map with new enemy position
           _gameMapGrid[_selectedEnemy.elementPosition.x][
             _selectedEnemy.elementPosition.y + 1
           ] = _selectedEnemy;
