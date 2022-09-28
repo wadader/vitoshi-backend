@@ -48,7 +48,6 @@ export interface scoreObjectI {
   score: number;
 }
 
-
 export interface gameElement {
   elementType: "enemy" | "laser" | "player";
   elementIndex: number;
@@ -61,8 +60,9 @@ export interface gameElement {
 
 export type gameMapType = (gameElement | null)[][];
 
-export interface hasEmitObjectI {
+export interface socketBaseI {
   emit: any;
+  disconnect: Function;
 }
 
 export interface isGeneratingEnemiesObjI {

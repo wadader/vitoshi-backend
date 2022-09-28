@@ -1,17 +1,19 @@
 import {
-  hasEmitObjectI,
+  socketBaseI,
   isGeneratingEnemiesObjI,
   gameElement,
   gameMapType,
   enemiesIndexObjectI,
+  scoreObjectI,
 } from "../../types";
 
-export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
+export const generateRandomEnemy = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _enemyCreationDelay: number,
   _enemiesIndexObject: enemiesIndexObjectI,
   _isGeneratingEnemiesObject: isGeneratingEnemiesObjI,
-  _gameMapGrid: gameMapType
+  _gameMapGrid: gameMapType,
+  _score: scoreObjectI
 ) => {
   if (_isGeneratingEnemiesObject.isGeneratingEnemies) {
     let createdEnemyIndex = _enemiesIndexObject.enemiesIndex++;
@@ -65,7 +67,7 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
           },
         });
 
-        progressEnemyFunc(_socket, _gameMapGrid, createdEnemyElement);
+        progressEnemyFunc(_socket, _gameMapGrid, createdEnemyElement, _score);
       } else {
         console.log("created enemy will collide");
       }
@@ -74,7 +76,8 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
         newEnemyCreationDelay,
         _enemiesIndexObject,
         _isGeneratingEnemiesObject,
-        _gameMapGrid
+        _gameMapGrid,
+        _score
       );
     }, _enemyCreationDelay);
   } else {
@@ -82,14 +85,15 @@ export const generateRandomEnemy = <SocketType extends hasEmitObjectI>(
   }
 };
 
-export const progressEnemyFunc = <SocketType extends hasEmitObjectI>(
+export const progressEnemyFunc = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _gameMapGrid: gameMapType,
-  _selectedEnemy: gameElement
+  _selectedEnemy: gameElement,
+  _score: scoreObjectI
 ) => {
   if (_selectedEnemy.isActive) {
     if (_selectedEnemy.elementPosition.y === 19) {
-      destroyEnemyFunc(_socket, _selectedEnemy, _gameMapGrid);
+      endGame(_socket, _score);
     } else {
       setTimeout(function () {
         if (
@@ -131,7 +135,7 @@ export const progressEnemyFunc = <SocketType extends hasEmitObjectI>(
           return;
         }
 
-        progressEnemyFunc(_socket, _gameMapGrid, _selectedEnemy);
+        progressEnemyFunc(_socket, _gameMapGrid, _selectedEnemy, _score);
       }, 400);
     }
   } else {
@@ -145,7 +149,7 @@ export const progressEnemyFunc = <SocketType extends hasEmitObjectI>(
   }
 };
 
-export const destroyEnemyFunc = <SocketType extends hasEmitObjectI>(
+export const destroyEnemyFunc = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _selectedEnemy: gameElement,
   _gameMapGrid: gameMapType
@@ -163,4 +167,15 @@ export const destroyEnemyFunc = <SocketType extends hasEmitObjectI>(
   _gameMapGrid[_selectedEnemy.elementPosition.x][
     _selectedEnemy.elementPosition.y
   ] = null;
+};
+
+export const endGame = <SocketType extends socketBaseI>(
+  _socket: SocketType,
+  _scoreObject: scoreObjectI
+) => {
+  console.log(_scoreObject.score, "score: finishing game");
+
+  //write score to socket here
+
+  _socket.disconnect();
 };

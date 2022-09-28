@@ -1,7 +1,7 @@
-import { hasEmitObjectI, playerPositionI, gameMapType } from "../../types";
+import { socketBaseI, playerPositionI, gameMapType } from "../../types";
 import { MAP_DIMENSIONS } from "../GAME_CONSTANTS";
 
-export const movePlayerLeftFunction = <SocketType extends hasEmitObjectI>(
+export const movePlayerLeftFunction = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _selectedPlayerPosition: playerPositionI,
   _gameMap: gameMapType
@@ -25,7 +25,7 @@ export const movePlayerLeftFunction = <SocketType extends hasEmitObjectI>(
   _socket.emit("updatePlayerPosition", _selectedPlayerPosition);
 };
 
-export const movePlayerRightFunction = <SocketType extends hasEmitObjectI>(
+export const movePlayerRightFunction = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _selectedPlayerPosition: playerPositionI,
   _gameMap: gameMapType

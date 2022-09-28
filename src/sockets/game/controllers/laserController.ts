@@ -1,6 +1,6 @@
 import {
   playerPositionI,
-  hasEmitObjectI,
+  socketBaseI,
   gameMapType,
   gameElement,
   lasersIndexObjectI,
@@ -8,7 +8,7 @@ import {
 } from "../../types";
 import { playerLaserDestroysEnemy } from "./interactions";
 
-export const createLaserFunction = <SocketType extends hasEmitObjectI>(
+export const createLaserFunction = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _selectedPlayerPosition: playerPositionI,
   _gameMapGrid: gameMapType,
@@ -58,7 +58,7 @@ export const createLaserFunction = <SocketType extends hasEmitObjectI>(
   }
 };
 
-export const destroyLaserFunc = <SocketType extends hasEmitObjectI>(
+export const destroyLaserFunc = <SocketType extends socketBaseI>(
   _socket: SocketType,
   laserGameElement: gameElement,
   _gameMapGrid: gameMapType
@@ -74,7 +74,7 @@ export const destroyLaserFunc = <SocketType extends hasEmitObjectI>(
   });
 };
 
-export const progressLaserFunc = <SocketType extends hasEmitObjectI>(
+export const progressLaserFunc = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _gameMapGrid: gameMapType,
   _selectedLaser: gameElement,

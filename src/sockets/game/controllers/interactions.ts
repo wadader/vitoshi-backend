@@ -1,13 +1,13 @@
 import {
   gameElement,
   gameMapType,
-  hasEmitObjectI,
+  socketBaseI,
   scoreObjectI,
 } from "../../types";
 import { destroyEnemyFunc } from "./enemyController";
 import { destroyLaserFunc } from "./laserController";
 
-export const playerLaserDestroysEnemy = <SocketType extends hasEmitObjectI>(
+export const playerLaserDestroysEnemy = <SocketType extends socketBaseI>(
   _socket: SocketType,
   collidingEnemy: gameElement,
   collidingLaser: gameElement,

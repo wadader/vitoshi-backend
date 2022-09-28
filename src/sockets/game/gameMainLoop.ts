@@ -84,7 +84,8 @@ const gameSocket = socketIO.on("connection", (socket) => {
     enemyCreationDelay,
     enemiesIndexObject,
     isGeneratingEnemiesObject,
-    gameMapGrid
+    gameMapGrid,
+    scoreObject
   );
 
   socket.on("disconnect", (reason) => {
