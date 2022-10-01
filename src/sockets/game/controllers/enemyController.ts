@@ -7,6 +7,8 @@ import {
   scoreObjectI,
 } from "../../types";
 
+// import { connection } from "../../../database/database";
+
 export const generateRandomEnemy = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _enemyCreationDelay: number,
@@ -176,6 +178,16 @@ export const endGame = <SocketType extends socketBaseI>(
   console.log(_scoreObject.score, "score: finishing game");
 
   //write score to socket here
+  const gameRecord = {
+    userAddress: 1,
+    contestant: "contestant-1",
+    score: _scoreObject.score,
+  };
+  // var query = connection.query('INSERT INTO space_invaders', gameRecord, function (error, results, fields) {
+  //   if (error) throw error;
+  //   // Neat!
+  // });
+  // console.log(query.sql);
 
   _socket.disconnect();
 };
