@@ -26,15 +26,20 @@ export interface SocketData {
   player_id: number;
 }
 
-export interface playerPositionI {
-  playerCurrentX: number;
-  playerCurrentY: number;
+export interface allGamesObjectI {
+  [key: string]: gameObjectI;
 }
 
-interface position {
-  x: number;
-  y: number;
+export interface gameObjectI {
+  gameMapGrid: gameMapType;
+  lasersIndexObject: lasersIndexObjectI;
+  enemiesIndexObject: enemiesIndexObjectI;
+  scoreObject: scoreObjectI;
+  isGeneratingEnemiesObject: isGeneratingEnemiesObjI;
+  gamePlayerPosition: playerPositionI;
 }
+
+export type gameMapType = (gameElement | null)[][];
 
 export interface lasersIndexObjectI {
   lasersIndex: number;
@@ -48,6 +53,20 @@ export interface scoreObjectI {
   score: number;
 }
 
+export interface isGeneratingEnemiesObjI {
+  isGeneratingEnemies: boolean;
+}
+
+export interface playerPositionI {
+  playerCurrentX: number;
+  playerCurrentY: number;
+}
+
+interface position {
+  x: number;
+  y: number;
+}
+
 export interface gameElement {
   elementType: "enemy" | "laser" | "player";
   elementIndex: number;
@@ -58,13 +77,7 @@ export interface gameElement {
   isActive: boolean;
 }
 
-export type gameMapType = (gameElement | null)[][];
-
 export interface socketBaseI {
   emit: any;
   disconnect: Function;
-}
-
-export interface isGeneratingEnemiesObjI {
-  isGeneratingEnemies: boolean;
 }

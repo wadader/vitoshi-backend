@@ -7,7 +7,7 @@ import {
   scoreObjectI,
 } from "../../types";
 
-// import { connection } from "../../../database/database";
+import { connection } from "../../../database/database";
 
 export const generateRandomEnemy = <SocketType extends socketBaseI>(
   _socket: SocketType,
@@ -138,7 +138,7 @@ export const progressEnemyFunc = <SocketType extends socketBaseI>(
         }
 
         progressEnemyFunc(_socket, _gameMapGrid, _selectedEnemy, _score);
-      }, 400);
+      }, 800);
     }
   } else {
     // enemy moves once after it is destroyed, so this removes it from it's + 1 position
@@ -183,11 +183,17 @@ export const endGame = <SocketType extends socketBaseI>(
     contestant: "contestant-1",
     score: _scoreObject.score,
   };
-  // var query = connection.query('INSERT INTO space_invaders', gameRecord, function (error, results, fields) {
-  //   if (error) throw error;
-  //   // Neat!
-  // });
-  // console.log(query.sql);
+  const query = connection.query(
+    "INSERT INTO space_invaders SET ?",
+    gameRecord,
+    function (error, results, fields) {
+      if (error) {
+        console.log("error ending Game");
+      }
+      // Neat!
+    }
+  );
+  console.log(query.sql);
 
   _socket.disconnect();
 };

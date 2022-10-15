@@ -17,6 +17,10 @@ const socketIO = new Server<
   ServerToClientEvents,
   InterServerEvents,
   SocketData
->(httpServer);
+>(httpServer, {
+  cors: {
+    origin: "*",
+  },
+});
 
 export { app, socketIO, httpServer };
