@@ -40,6 +40,7 @@ export interface gameObjectI {
   socketId: string;
   isFiringLaser: boolean;
   isMovingPlayer: boolean;
+  startTime:  number;
 }
 
 export type gameMapType = (gameElement | null)[][];

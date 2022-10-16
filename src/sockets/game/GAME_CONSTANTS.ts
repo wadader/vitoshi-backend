@@ -8,6 +8,6 @@ export const MAP_DIMENSIONS = {
   MAX_HEIGHT: 20,
 };
 
-export const LASER_RATE_OF_FIRE = 2; // rounds/second
+export const LASER_RATE_OF_FIRE = 3; // rounds/second
 
 export const PLAYER_RATE_OF_MOVEMENT = 8; // steps/second

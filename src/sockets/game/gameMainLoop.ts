@@ -13,6 +13,7 @@ import {
 } from "./GAME_CONSTANTS";
 
 import { allGamesObjectI } from "../types";
+import { performance } from "perf_hooks";
 
 export const allGamesObject: allGamesObjectI = {};
 
@@ -43,6 +44,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     socketId: socket.id,
     isFiringLaser: false,
     isMovingPlayer: false,
+    startTime: performance.now()
   };
 
   let enemyCreationDelay = 2000;
@@ -135,6 +137,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
   });
 
   generateRandomEnemy(socket, enemyCreationDelay, allGamesObject[socket.id]);
+
 
   socket.on("disconnect", (reason) => {
     console.log("🔥: A user disconnected for reason:" + reason);

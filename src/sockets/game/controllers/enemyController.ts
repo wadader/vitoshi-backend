@@ -7,6 +7,7 @@ import {
 import { allGamesObject } from "../gameMainLoop";
 
 import { connection } from "../../../database/database";
+import { performance } from "perf_hooks";
 
 export const generateRandomEnemy = <SocketType extends socketBaseI>(
   _socket: SocketType,
@@ -34,10 +35,12 @@ export const generateRandomEnemy = <SocketType extends socketBaseI>(
         //this formula, makes the gap between created enemies shorter on each iteration, but also makes the difference between the old and new gap smaller.
         // so basically, increasing speed of creation, but slower acceleration
         newEnemyCreationDelay =
-          _enemyCreationDelay - 1000 * (1 / (createdEnemyIndex + 15));
+          _enemyCreationDelay - 1000 * (1 / (createdEnemyIndex + 30));
+
+        console.log(newEnemyCreationDelay, "newEnemyCreationDelay");
 
         // _enemyCreationDelay + 100;
-        if (newEnemyCreationDelay < 250) {
+        if (newEnemyCreationDelay < 150) {
           newEnemyCreationDelay = 250;
         }
 
@@ -165,11 +168,15 @@ export const endGame = <SocketType extends socketBaseI>(
 ) => {
   console.log(currentGame.scoreObject.score, "score: finishing game");
 
+  const endTime = performance.now();
+  const gameTime = currentGame.startTime - endTime;
+
   //write score to socket here
   const gameRecord = {
     userAddress: 1,
     contestant: "contestant-1",
     score: currentGame.scoreObject.score,
+    time: gameTime
   };
   const query = connection.query(
     "INSERT INTO space_invaders SET ?",
