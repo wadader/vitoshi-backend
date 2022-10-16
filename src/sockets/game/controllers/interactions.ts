@@ -22,7 +22,6 @@ export const playerLaserDestroysEnemy = <SocketType extends socketBaseI>(
 
     _socket.emit("updateScore", _scoreObject.score);
 
-    console.log(_scoreObject, "scoreObj");
   } catch (e) {
     console.log(e, "error in playerLaserDestroys enemy");
   }
