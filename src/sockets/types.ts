@@ -3,12 +3,12 @@ export interface ServerToClientEvents {
 
   createLaser: (createdLaser: {
     laserIndex: number;
-    laserPosition: position;
+    laserPosition: positionI;
   }) => void;
 
   createEnemy: (createdEnemy: {
     enemyIndex: number;
-    enemyPosition: position;
+    enemyPosition: positionI;
   }) => void;
 }
 
@@ -35,8 +35,11 @@ export interface gameObjectI {
   lasersIndexObject: lasersIndexObjectI;
   enemiesIndexObject: enemiesIndexObjectI;
   scoreObject: scoreObjectI;
-  isGeneratingEnemiesObject: isGeneratingEnemiesObjI;
+  isGameActiveObj: isGameActiveI;
   gamePlayerPosition: playerPositionI;
+  socketId: string;
+  isFiringLaser: boolean;
+  isMovingPlayer: boolean;
 }
 
 export type gameMapType = (gameElement | null)[][];
@@ -53,8 +56,8 @@ export interface scoreObjectI {
   score: number;
 }
 
-export interface isGeneratingEnemiesObjI {
-  isGeneratingEnemies: boolean;
+export interface isGameActiveI {
+  isGameActive: boolean;
 }
 
 export interface playerPositionI {
@@ -62,7 +65,7 @@ export interface playerPositionI {
   playerCurrentY: number;
 }
 
-interface position {
+interface positionI {
   x: number;
   y: number;
 }

@@ -1,24 +1,20 @@
 import {
   socketBaseI,
-  isGeneratingEnemiesObjI,
   gameElement,
   gameMapType,
-  enemiesIndexObjectI,
-  scoreObjectI,
+  gameObjectI,
 } from "../../types";
+import { allGamesObject } from "../gameMainLoop";
 
 import { connection } from "../../../database/database";
 
 export const generateRandomEnemy = <SocketType extends socketBaseI>(
   _socket: SocketType,
   _enemyCreationDelay: number,
-  _enemiesIndexObject: enemiesIndexObjectI,
-  _isGeneratingEnemiesObject: isGeneratingEnemiesObjI,
-  _gameMapGrid: gameMapType,
-  _score: scoreObjectI
+  currentGame: gameObjectI
 ) => {
-  if (_isGeneratingEnemiesObject.isGeneratingEnemies) {
-    let createdEnemyIndex = _enemiesIndexObject.enemiesIndex++;
+  if (currentGame.isGameActiveObj.isGameActive) {
+    let createdEnemyIndex = currentGame.enemiesIndexObject.enemiesIndex++;
 
     setTimeout(() => {
       const newEnemyX = Math.floor(Math.random() * 10);
@@ -34,13 +30,11 @@ export const generateRandomEnemy = <SocketType extends socketBaseI>(
       let newEnemyCreationDelay = _enemyCreationDelay;
 
       //if creation position is clear
-      if (_gameMapGrid[newEnemyX][0] === null) {
+      if (currentGame.gameMapGrid[newEnemyX][0] === null) {
         //this formula, makes the gap between created enemies shorter on each iteration, but also makes the difference between the old and new gap smaller.
         // so basically, increasing speed of creation, but slower acceleration
         newEnemyCreationDelay =
           _enemyCreationDelay - 1000 * (1 / (createdEnemyIndex + 15));
-
-        // console.log(newEnemyCreationDelay, "newEnemyCreationDelay");
 
         // _enemyCreationDelay + 100;
         if (newEnemyCreationDelay < 250) {
@@ -57,7 +51,7 @@ export const generateRandomEnemy = <SocketType extends socketBaseI>(
           isActive: true,
         };
 
-        _gameMapGrid[createdEnemyElement.elementPosition.x][
+        currentGame.gameMapGrid[createdEnemyElement.elementPosition.x][
           createdEnemyElement.elementPosition.y
         ] = createdEnemyElement;
 
@@ -69,18 +63,11 @@ export const generateRandomEnemy = <SocketType extends socketBaseI>(
           },
         });
 
-        progressEnemyFunc(_socket, _gameMapGrid, createdEnemyElement, _score);
+        progressEnemyFunc(_socket, createdEnemyElement, currentGame);
       } else {
         console.log("created enemy will collide");
       }
-      generateRandomEnemy(
-        _socket,
-        newEnemyCreationDelay,
-        _enemiesIndexObject,
-        _isGeneratingEnemiesObject,
-        _gameMapGrid,
-        _score
-      );
+      generateRandomEnemy(_socket, newEnemyCreationDelay, currentGame);
     }, _enemyCreationDelay);
   } else {
     return;
@@ -89,66 +76,67 @@ export const generateRandomEnemy = <SocketType extends socketBaseI>(
 
 export const progressEnemyFunc = <SocketType extends socketBaseI>(
   _socket: SocketType,
-  _gameMapGrid: gameMapType,
   _selectedEnemy: gameElement,
-  _score: scoreObjectI
+  currentGame: gameObjectI
 ) => {
-  if (_selectedEnemy.isActive) {
-    if (_selectedEnemy.elementPosition.y === 19) {
-      endGame(_socket, _score);
-    } else {
-      setTimeout(function () {
-        if (
-          //Is next block in laser's path clear?
-          _gameMapGrid[_selectedEnemy.elementPosition.x][
-            _selectedEnemy.elementPosition.y + 1
-          ] === null
-        ) {
-          //  clear current block
-          _gameMapGrid[_selectedEnemy.elementPosition.x][
-            _selectedEnemy.elementPosition.y
-          ] = null;
+  if (currentGame.isGameActiveObj.isGameActive) {
+    if (_selectedEnemy.isActive) {
+      if (_selectedEnemy.elementPosition.y === 19) {
+        endGame(_socket, currentGame);
+      } else {
+        setTimeout(function () {
+          if (
+            //Is next block in laser's path clear?
+            currentGame.gameMapGrid[_selectedEnemy.elementPosition.x][
+              _selectedEnemy.elementPosition.y + 1
+            ] === null
+          ) {
+            //  clear current block
+            currentGame.gameMapGrid[_selectedEnemy.elementPosition.x][
+              _selectedEnemy.elementPosition.y
+            ] = null;
 
-          //update map with new enemy position
-          _gameMapGrid[_selectedEnemy.elementPosition.x][
-            _selectedEnemy.elementPosition.y + 1
-          ] = _selectedEnemy;
+            //update map with new enemy position
+            currentGame.gameMapGrid[_selectedEnemy.elementPosition.x][
+              _selectedEnemy.elementPosition.y + 1
+            ] = _selectedEnemy;
 
-          _selectedEnemy.elementPosition.y++;
+            _selectedEnemy.elementPosition.y++;
 
-          _socket.emit("updateEnemyPosition", {
-            selectedEnemyPosition: {
-              enemyX: _selectedEnemy.elementPosition.x,
-              enemyY: _selectedEnemy.elementPosition.y,
-            },
-            enemyIndex: _selectedEnemy.elementIndex,
-          });
-        } else {
-          const collidingElementX = _selectedEnemy.elementPosition.x;
-          const collidingElementY = _selectedEnemy.elementPosition.y + 1;
+            _socket.emit("updateEnemyPosition", {
+              selectedEnemyPosition: {
+                enemyX: _selectedEnemy.elementPosition.x,
+                enemyY: _selectedEnemy.elementPosition.y,
+              },
+              enemyIndex: _selectedEnemy.elementIndex,
+            });
+          } else {
+            const collidingElementX = _selectedEnemy.elementPosition.x;
+            const collidingElementY = _selectedEnemy.elementPosition.y + 1;
 
-          const collidingElement =
-            _gameMapGrid[collidingElementX][collidingElementY];
+            const collidingElement =
+              currentGame.gameMapGrid[collidingElementX][collidingElementY];
 
-          if (collidingElement) {
+            if (collidingElement) {
+              return;
+            }
+
             return;
           }
 
-          return;
-        }
+          progressEnemyFunc(_socket, _selectedEnemy, currentGame);
+        }, 800);
+      }
+    } else {
+      // enemy moves once after it is destroyed, so this removes it from it's + 1 position
+      // a frame/turn based engine might solve ths problem; but for now we do this
 
-        progressEnemyFunc(_socket, _gameMapGrid, _selectedEnemy, _score);
-      }, 800);
+      currentGame.gameMapGrid[_selectedEnemy.elementPosition.x][
+        _selectedEnemy.elementPosition.y
+      ] = null;
+      return;
     }
-  } else {
-    // enemy moves once after it is destroyed, so this removes it from it's + 1 position
-    // a frame/turn based engine might solve ths problem; but for now we do this
-
-    _gameMapGrid[_selectedEnemy.elementPosition.x][
-      _selectedEnemy.elementPosition.y
-    ] = null;
-    return;
-  }
+  } else return;
 };
 
 export const destroyEnemyFunc = <SocketType extends socketBaseI>(
@@ -173,15 +161,15 @@ export const destroyEnemyFunc = <SocketType extends socketBaseI>(
 
 export const endGame = <SocketType extends socketBaseI>(
   _socket: SocketType,
-  _scoreObject: scoreObjectI
+  currentGame: gameObjectI
 ) => {
-  console.log(_scoreObject.score, "score: finishing game");
+  console.log(currentGame.scoreObject.score, "score: finishing game");
 
   //write score to socket here
   const gameRecord = {
     userAddress: 1,
     contestant: "contestant-1",
-    score: _scoreObject.score,
+    score: currentGame.scoreObject.score,
   };
   const query = connection.query(
     "INSERT INTO space_invaders SET ?",
@@ -190,10 +178,11 @@ export const endGame = <SocketType extends socketBaseI>(
       if (error) {
         console.log("error ending Game");
       }
-      // Neat!
     }
   );
-  console.log(query.sql);
+
+  currentGame.isGameActiveObj.isGameActive = false;
+  delete allGamesObject[currentGame.socketId];
 
   _socket.disconnect();
 };

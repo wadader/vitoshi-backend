@@ -1,5 +1,5 @@
 import express from "express";
-import { connection } from "../database/database";
+// import { connection } from "../database/database";
 
 // export async function getSpaceInvaderScore(
 //   req: express.Request,
