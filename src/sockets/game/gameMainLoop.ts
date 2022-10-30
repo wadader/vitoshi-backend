@@ -4,7 +4,7 @@ import {
   movePlayerLeftFunction,
   movePlayerRightFunction,
 } from "./controllers/playerController";
-import { generateRandomEnemy } from "./controllers/enemyController";
+import { generateRandomEnemy, endGame } from "./controllers/enemyController";
 import {
   PLAYER_STARTING_POSITION,
   MAP_DIMENSIONS,
@@ -44,7 +44,7 @@ const gameSocket = socketIO.on("connection", (socket) => {
     socketId: socket.id,
     isFiringLaser: false,
     isMovingPlayer: false,
-    startTime: performance.now()
+    startTime: performance.now(),
   };
 
   let enemyCreationDelay = 2000;
@@ -138,10 +138,11 @@ const gameSocket = socketIO.on("connection", (socket) => {
 
   generateRandomEnemy(socket, enemyCreationDelay, allGamesObject[socket.id]);
 
-
   socket.on("disconnect", (reason) => {
     console.log("🔥: A user disconnected for reason:" + reason);
-    console.log(allGamesObject, "allGamesObj");
+    if (allGamesObject[socket.id].isGameActiveObj.isGameActive) {
+      endGame(allGamesObject[socket.id]);
+    }
   });
 });
 
