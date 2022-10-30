@@ -83,7 +83,7 @@ export const progressEnemyFunc = <SocketType extends socketBaseI>(
   if (currentGame.isGameActiveObj.isGameActive) {
     if (_selectedEnemy.isActive) {
       if (_selectedEnemy.elementPosition.y === 19) {
-        endGame(_socket, currentGame);
+        endGame(currentGame, _socket);
       } else {
         setTimeout(function () {
           if (
@@ -121,7 +121,7 @@ export const progressEnemyFunc = <SocketType extends socketBaseI>(
 
             if (collidingElement) {
               if (collidingElement.elementType === "player") {
-                endGame(_socket, currentGame);
+                endGame(currentGame, _socket);
                 return;
               } else return;
             }
@@ -165,21 +165,41 @@ export const destroyEnemyFunc = <SocketType extends socketBaseI>(
 };
 
 export const endGame = <SocketType extends socketBaseI>(
-  _socket: SocketType,
-  currentGame: gameObjectI
+  currentGame: gameObjectI,
+  _socket?: SocketType
 ) => {
   console.log(currentGame.scoreObject.score, "score: finishing game");
 
-  const endTime = performance.now();
-  const gameTime = endTime - currentGame.startTime;
+  let gameRecord;
+  if (_socket) {
+    const endTime = performance.now();
+    const gameTime = endTime - currentGame.startTime;
 
-  //write score to socket here
-  const gameRecord = {
-    userAddress: "Address-1",
-    contestant: 23,
-    score: currentGame.scoreObject.score,
-    time: gameTime,
-  };
+    //write score to socket here
+    gameRecord = {
+      userAddress: "Address-1",
+      contestant: 23,
+      score: currentGame.scoreObject.score,
+      time: gameTime,
+    };
+
+    _socket.emit("endGame", {
+      score: currentGame.scoreObject.score,
+      time: gameTime,
+    });
+    _socket.disconnect();
+  } else {
+    gameRecord = {
+      userAddress: "Address-1",
+      contestant: 23,
+      score: null,
+      time: null,
+    };
+  }
+
+  currentGame.isGameActiveObj.isGameActive = false;
+  delete allGamesObject[currentGame.socketId];
+
   const query = connection.query(
     "INSERT INTO space_invaders SET ?",
     gameRecord,
@@ -189,13 +209,4 @@ export const endGame = <SocketType extends socketBaseI>(
       }
     }
   );
-
-  currentGame.isGameActiveObj.isGameActive = false;
-  delete allGamesObject[currentGame.socketId];
-
-  _socket.emit("endGame", {
-    score: currentGame.scoreObject.score,
-    time: gameTime,
-  });
-  _socket.disconnect();
 };
