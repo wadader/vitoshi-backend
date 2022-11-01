@@ -11,9 +11,6 @@ export const verifyUser = async (
     const userAddress = req.headers.useraddress;
     const userKey = req.headers.userkey;
 
-    console.log(userAddress, "auth userAdd");
-    console.log(userKey, "auth userKey");
-
     const getUserKeyForAddressPromise = new Promise<[{ userKey: string }]>(
       function (resolve, reject) {
         connection.query(

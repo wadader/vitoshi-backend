@@ -66,6 +66,7 @@ export const clickZone = async (
         status: false,
         message: "zone clicked same as last zone clicked",
       });
+      isUserClickProcessingMap.set(userClickIdentifier, false);
       return;
     } else {
       updateLastZoneClicked(zoneClicked, userAddress, contestant);
@@ -99,7 +100,7 @@ export const clickZone = async (
             userAddress,
             contestant
           );
-          if (pairsCompleted === 2) {
+          if (pairsCompleted === 10) {
             const playTime = await completeGameThenGetPlayTime(
               userAddress,
               contestant,
@@ -681,5 +682,3 @@ const abandonGame = async (_userAddress: string, _contestant: number) => {
 };
 
 const isUserClickProcessingMap = new Map<string, boolean>();
-
-console.log(isUserClickProcessingMap, "isUserClickProcessingMap");

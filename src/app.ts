@@ -1,6 +1,5 @@
 import express from "express";
 import { Request, Response } from "express";
-import * as dotenv from "dotenv"; // see https://github.com/motdotla/dotenv#how-do-i-use-dotenv-with-import
 import cors from "cors";
 
 import { connection } from "./database/database";
@@ -9,8 +8,6 @@ import { pairsRouter } from "./routes/pairs_route";
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
 const PORT = 60003;
-
-dotenv.config();
 
 const app = express();
 
@@ -34,4 +31,5 @@ const dbConnection = connection;
 
 app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
+  console.log("Pairs Backend");
 });
