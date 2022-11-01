@@ -16,9 +16,6 @@ export const startPairs = async (
 
     const createdPairsGameId = await createPairsGame(userAddress, contestant);
     if (createdPairsGameId !== undefined && createdPairsGameId !== null) {
-      // Initialize game click check
-      // const userClickIdentifier =`${userAddress}-${contestant}`;
-      // isUserClickProcessing.set(userClickIdentifier,false);
       //
       res.json({ status: true, createdPairsGameId });
     }
@@ -39,8 +36,6 @@ export const clickZone = async (
 
     const userAddress = req.body.userAddress;
     const contestant = req.body.contestant;
-
-    // console.log(userPairsGameId, "- userPairsGameId");
     // console.log(zoneClicked, "- zoneClicked");
 
     const userClickIdentifier = `${userAddress}-${contestant}`;
@@ -105,7 +100,7 @@ export const clickZone = async (
             contestant
           );
           if (pairsCompleted === 2) {
-            const playTime = await completeGameGetPlayTime(
+            const playTime = await completeGameThenGetPlayTime(
               userAddress,
               contestant,
               userClickIdentifier
@@ -165,6 +160,25 @@ export const getPairsScoreEndpoint = async (
       const timesClicked = pairsGameScore?.timesClicked;
       const playTime = pairsGameScore?.playTime;
       res.status(200).json({ timesClicked, playTime });
+    }
+  } catch (e) {
+    console.log(e, "error");
+    res.status(500).json({});
+  }
+};
+
+export const abandonGameEndpoint = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const userAddress = req.body.userAddress;
+    const contestant = req.body.contestant;
+
+    if (userAddress && contestant !== undefined && contestant !== null) {
+      await abandonGame(userAddress, contestant);
+      res.status(200).json({ status: true, message: "pairs abandoned" });
     }
   } catch (e) {
     console.log(e, "error");
@@ -599,7 +613,7 @@ const resetCardsRevealed = async (
   await resetCardsRevealedPromise;
 };
 
-const completeGameGetPlayTime = async (
+const completeGameThenGetPlayTime = async (
   _userAddress: string,
   _contestant: number,
   _userClickIdentifier: string
@@ -644,6 +658,26 @@ const completeGameGetPlayTime = async (
   await completeGamePromise;
   isUserClickProcessingMap.delete(_userClickIdentifier);
   return playTime;
+};
+
+const abandonGame = async (_userAddress: string, _contestant: number) => {
+  const abandonGamePromise = new Promise<void>(function (resolve, reject) {
+    const abandoneGameQuery =
+      "UPDATE pairs SET isPairsRunning = false, endTime = NULL, playTime = NULL,timesClicked = NULL WHERE userAddress = ? AND contestant=?";
+
+    connection.query(
+      abandoneGameQuery,
+      [_userAddress, _contestant],
+      function (error, results, fields) {
+        if (error) reject(error);
+        resolve(results);
+      }
+    );
+  });
+
+  await abandonGamePromise;
+  const userClickIdentifier = `${_userAddress}-${_contestant}`;
+  isUserClickProcessingMap.delete(userClickIdentifier);
 };
 
 const isUserClickProcessingMap = new Map<string, boolean>();
