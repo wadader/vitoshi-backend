@@ -2,7 +2,7 @@ import express from "express";
 import {
   startPairs,
   clickZone,
-  getPairsGameScore,
+  getPairsTimeClickedEndpoint,
 } from "../controllers/pairs";
 import { verifyUser } from "../middleware/authentication/authentication";
 
@@ -10,6 +10,6 @@ const pairsRouter = express.Router();
 
 pairsRouter.post("/pairs", verifyUser, startPairs);
 pairsRouter.patch("/pairs-zone", verifyUser, clickZone);
-pairsRouter.get("/getPairsGameScore", getPairsGameScore);
+pairsRouter.get("/getPairsGameScore", getPairsTimeClickedEndpoint);
 
 export { pairsRouter };
