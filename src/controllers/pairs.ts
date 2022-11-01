@@ -77,10 +77,9 @@ export const clickZone = async (
 
       incrementTimesClicked(userAddress, contestant);
 
-      const timesClicked = await getPairsGameTimesClicked(
-        userAddress,
-        contestant
-      );
+      const pairsGameScore = await getPairsGameScore(userAddress, contestant);
+
+      const timesClicked = pairsGameScore?.timesClicked;
 
       const clickedCardPairNumber = await getZoneClickObj(
         userPairsGameId,
@@ -106,11 +105,16 @@ export const clickZone = async (
             contestant
           );
           if (pairsCompleted === 2) {
-            completeGame(userAddress, contestant, userClickIdentifier);
+            const playTime = await completeGameGetPlayTime(
+              userAddress,
+              contestant,
+              userClickIdentifier
+            );
             res.status(200).json({
               cardPairNumber: clickedCardPairNumber,
               timesClicked,
               isGameComplete: true,
+              playTime: playTime,
             });
             return;
           }
@@ -132,7 +136,7 @@ export const clickZone = async (
       res.status(200).json({
         cardPairNumber: clickedCardPairNumber,
         timesClicked,
-        fisGameComplete: false,
+        isGameComplete: false,
       });
       isUserClickProcessingMap.set(userClickIdentifier, false);
     }
@@ -142,7 +146,7 @@ export const clickZone = async (
   }
 };
 
-export const getPairsTimeClickedEndpoint = async (
+export const getPairsScoreEndpoint = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -153,11 +157,14 @@ export const getPairsTimeClickedEndpoint = async (
     const contestant = req.query.contestant;
 
     if (userAddress && contestant !== undefined && contestant !== null) {
-      const pairsTimesClicked = await getPairsGameTimesClicked(
+      const pairsGameScore = await getPairsGameScore(
         String(userAddress),
         Number(contestant)
       );
-      res.status(200).json(pairsTimesClicked);
+
+      const timesClicked = pairsGameScore?.timesClicked;
+      const playTime = pairsGameScore?.playTime;
+      res.status(200).json({ timesClicked, playTime });
     }
   } catch (e) {
     console.log(e, "error");
@@ -165,34 +172,30 @@ export const getPairsTimeClickedEndpoint = async (
   }
 };
 
-const getPairsGameTimesClicked = async (
-  _userAddress: string,
-  _contestant: number
-) => {
-  const getPairsGameScorePromise = new Promise<[{ timesClicked: number }]>(
-    function (resolve, reject) {
-      const getPairsGameScoreQuery =
-        "SELECT timesClicked FROM pairs WHERE userAddress = ? AND contestant = ?";
+const getPairsGameScore = async (_userAddress: string, _contestant: number) => {
+  const getPairsGameScorePromise = new Promise<
+    [{ timesClicked: number; playTime: number }]
+  >(function (resolve, reject) {
+    const getPairsGameScoreQuery =
+      "SELECT timesClicked,playTime FROM pairs WHERE userAddress = ? AND contestant = ?";
 
-      connection.query(
-        getPairsGameScoreQuery,
-        [_userAddress, _contestant],
-        function (err, result) {
-          if (err) {
-            console.log(err, "getPairsGameScore err");
-            reject(err);
-          }
-          if (result) {
-            resolve(result);
-          }
+    connection.query(
+      getPairsGameScoreQuery,
+      [_userAddress, _contestant],
+      function (err, result) {
+        if (err) {
+          console.log(err, "getPairsGameScore err");
+          reject(err);
         }
-      );
-    }
-  );
+        if (result) {
+          resolve(result);
+        }
+      }
+    );
+  });
 
   const pairsGameScore = await getPairsGameScorePromise;
-  console.log(pairsGameScore, "pairsGameScore");
-  if (pairsGameScore.length) return pairsGameScore[0].timesClicked;
+  if (pairsGameScore.length) return pairsGameScore[0];
   else return;
 };
 
@@ -203,7 +206,9 @@ const createPairsTableIfNotExists = () => {
     contestant INT NOT NULL,
     isPairsRunning BOOLEAN,
     timesClicked INT,
-    playTime INT,
+    startTime BIGINT NOT NULL,
+    endTime BIGINT,
+    playTime BIGINT,
     pairsCompleted INT,
     lastZoneClicked INT,
     cardsCurrentlyRevealed INT,
@@ -271,6 +276,7 @@ const createPairsGame = async (userAddress: string, contestant: number) => {
     timesClicked: 0,
     pairsCompleted: 0,
     cardsCurrentlyRevealed: 0,
+    startTime: Date.now(),
   };
 
   const createPairsGameQuery = "INSERT INTO pairs SET ?";
@@ -593,18 +599,41 @@ const resetCardsRevealed = async (
   await resetCardsRevealedPromise;
 };
 
-const completeGame = async (
+const completeGameGetPlayTime = async (
   _userAddress: string,
   _contestant: number,
   _userClickIdentifier: string
 ) => {
+  const getGameStartTimePromise = new Promise<[{ startTime: number }]>(
+    function (resolve, reject) {
+      const getStartTimeQuery =
+        "SELECT startTime FROM pairs WHERE userAddress = ? AND contestant=?";
+
+      connection.query(
+        getStartTimeQuery,
+        [_userAddress, _contestant],
+        function (error, results) {
+          if (error) reject(error);
+          if (results) resolve(results);
+        }
+      );
+    }
+  );
+
+  const startTimeResponse = await getGameStartTimePromise;
+
+  const startTime = startTimeResponse[0].startTime;
+
+  const endTime = Date.now();
+  const playTime = endTime - startTime;
+
   const completeGamePromise = new Promise<void>(function (resolve, reject) {
     const completeGameQuery =
-      "UPDATE pairs SET isPairsRunning = false WHERE userAddress = ? AND contestant=?";
+      "UPDATE pairs SET isPairsRunning = false, endTime =?, playTime =? WHERE userAddress = ? AND contestant=?";
 
     connection.query(
       completeGameQuery,
-      [_userAddress, _contestant],
+      [endTime, playTime, _userAddress, _contestant],
       function (error, results, fields) {
         if (error) reject(error);
         resolve(results);
@@ -614,6 +643,7 @@ const completeGame = async (
 
   await completeGamePromise;
   isUserClickProcessingMap.delete(_userClickIdentifier);
+  return playTime;
 };
 
 const isUserClickProcessingMap = new Map<string, boolean>();
