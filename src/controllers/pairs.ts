@@ -36,7 +36,6 @@ export const clickZone = async (
 
     const userAddress = req.body.userAddress;
     const contestant = req.body.contestant;
-    // console.log(zoneClicked, "- zoneClicked");
 
     const userClickIdentifier = `${userAddress}-${contestant}`;
     const isUserClickProcessing =
@@ -57,6 +56,7 @@ export const clickZone = async (
     );
 
     if (!isPairsRunning) {
+      isUserClickProcessingMap.set(userClickIdentifier, false);
       res.status(400).json({ status: false, message: "no game in progress" });
       return;
     }
@@ -69,72 +69,106 @@ export const clickZone = async (
       isUserClickProcessingMap.set(userClickIdentifier, false);
       return;
     } else {
-      updateLastZoneClicked(zoneClicked, userAddress, contestant);
-
-      incrementTimesClicked(userAddress, contestant);
-
-      const pairsGameScore = await getPairsGameScore(userAddress, contestant);
-
-      const timesClicked = pairsGameScore?.timesClicked;
-
-      const clickedCardPairNumber = await getZoneClickObj(
+      const clickedZoneDetails = await getZoneClickObj(
         userPairsGameId,
         zoneClicked
       );
 
-      const lastCardPairNumber = await getLastCardPairNumber(
-        userAddress,
-        contestant
-      );
+      const isZoneAlreadyPaired = clickedZoneDetails.is_grid_zone_paired;
 
-      const numberOfCardsCurrentlyRevealed = await getCardsCurrentlyRevealed(
-        userAddress,
-        contestant
-      );
+      if (isZoneAlreadyPaired) {
+        res
+          .status(400)
+          .json({ status: "false", message: "zone already paired" });
+        isUserClickProcessingMap.set(userClickIdentifier, false);
+        return;
+      } else {
+        const clickedCardPairNumber = clickedZoneDetails.grid_pair_number;
 
-      if (numberOfCardsCurrentlyRevealed === 1) {
-        console.log("numberOfCardsCurrentlyRevealed === 1");
-        if (lastCardPairNumber === clickedCardPairNumber) {
-          await incrementPairsCompleted(userAddress, contestant);
-          const pairsCompleted = await getPairsCompleted(
+        updateLastZoneClicked(zoneClicked, userAddress, contestant);
+
+        incrementTimesClicked(userAddress, contestant);
+
+        const pairsGameScore = await getPairsGameScore(userAddress, contestant);
+
+        const timesClicked = pairsGameScore?.timesClicked;
+        if (timesClicked) {
+          const lastCardPairNumber = await getLastCardPairNumber(
             userAddress,
             contestant
           );
-          if (pairsCompleted === 10) {
-            const playTime = await completeGameThenGetPlayTime(
+
+          const numberOfCardsCurrentlyRevealed =
+            await getCardsCurrentlyRevealed(userAddress, contestant);
+
+          if (numberOfCardsCurrentlyRevealed === 1) {
+            handleClickWhenOneCardRevealed(
+              lastCardPairNumber,
+              clickedCardPairNumber,
               userAddress,
               contestant,
-              userClickIdentifier
-            );
-            res.status(200).json({
-              cardPairNumber: clickedCardPairNumber,
+              userPairsGameId,
+              userClickIdentifier,
               timesClicked,
-              isGameComplete: true,
-              playTime: playTime,
-            });
-            return;
+              lastZoneClicked,
+              res
+            );
+
+            // if (lastCardPairNumber === clickedCardPairNumber) {
+            //   await incrementPairsCompleted(
+            //     userAddress,
+            //     contestant,
+            //     userPairsGameId
+            //   );
+            //   const pairsCompleted = await getPairsCompleted(
+            //     userAddress,
+            //     contestant
+            //   );
+            //   if (pairsCompleted === 10) {
+            //     playTime = await completeGameThenGetPlayTime(
+            //       userAddress,
+            //       contestant,
+            //       userClickIdentifier
+            //     );
+            //   }
+            //   updateLastCardPairRevealed(null, userAddress, contestant);
+            // }
+            // await resetCardsRevealed(userAddress, contestant);
+            // updatedCardRevealed = 0;
+            // isUserClickProcessingMap.set(userClickIdentifier, false);
+            // res.status(200).json({
+            //   cardPairNumber: clickedCardPairNumber,
+            //   timesClicked,
+            //   isGameComplete: true,
+            // });
+          }
+
+          if (numberOfCardsCurrentlyRevealed === 0) {
+            handleClickWhenNoCardRevealed(
+              userAddress,
+              contestant,
+              clickedCardPairNumber,
+              timesClicked,
+              userClickIdentifier,
+              res
+            );
+            // await incrementCardsRevealed(userAddress, contestant);
+            // updatedCardRevealed = 1;
+            // updateLastCardPairRevealed(
+            //   clickedCardPairNumber,
+            //   userAddress,
+            //   contestant
+            // );
+            // res.status(200).json({
+            //   cardPairNumber: clickedCardPairNumber,
+            //   timesClicked,
+            //   isGameComplete: false,
+            //   cardsRevealed: updatedCardRevealed,
+            // });
+            // isUserClickProcessingMap.set(userClickIdentifier, false);
           }
         }
-
-        await resetCardsRevealed(userAddress, contestant);
       }
-
-      if (numberOfCardsCurrentlyRevealed === 0) {
-        await incrementCardsRevealed(userAddress, contestant);
-      }
-
-      updateLastCardPairRevealed(
-        clickedCardPairNumber,
-        userAddress,
-        contestant
-      );
-
-      res.status(200).json({
-        cardPairNumber: clickedCardPairNumber,
-        timesClicked,
-        isGameComplete: false,
-      });
-      isUserClickProcessingMap.set(userClickIdentifier, false);
     }
   } catch (e) {
     console.log(e, "error getting clicked card");
@@ -237,21 +271,32 @@ const createPairsTableIfNotExists = () => {
   });
 };
 
-const createPairsGridTableIfNotExists = () => {
-  const createPairsGridTableQuery = `CREATE TABLE IF NOT EXISTS pairs_grid (
+const createPairsGridTableIfNotExists = async () => {
+  let createPairsGridTablePromise = new Promise<void>(function (
+    resolve,
+    reject
+  ) {
+    const createPairsGridTableQuery = `CREATE TABLE IF NOT EXISTS pairs_grid (
     pairs_grid_id INT AUTO_INCREMENT PRIMARY KEY,
-    grid_item_number INT NOT NULL,
+    grid_zone_number INT NOT NULL,
+    is_grid_zone_paired BOOLEAN NOT NULL DEFAULT FALSE,
     grid_pair_number INT NOT NULL, 
     pairs_game_id INT NOT NULL,
     FOREIGN KEY (pairs_game_id) REFERENCES pairs (pairs_game_id)
     )`;
 
-  connection.query(createPairsGridTableQuery, function (err, result) {
-    if (err) {
-      console.log(err, "error creating pairs_grid table");
-    }
-    if (result) console.log(result, "pairs_grid table Created");
+    connection.query(createPairsGridTableQuery, function (err, result) {
+      if (err) {
+        console.log(err, "error creating pairs_grid table");
+        reject(err);
+      }
+      if (result) {
+      }
+      console.log(result, "pairs_grid table Created");
+      resolve(result);
+    });
   });
+  await createPairsGridTablePromise;
 };
 
 const populatePairsGrid = async (pairs_game_id: number) => {
@@ -268,7 +313,7 @@ const populatePairsGrid = async (pairs_game_id: number) => {
   }
 
   const populatePairsGridQuery =
-    "INSERT INTO pairs_grid (grid_item_number, grid_pair_number, pairs_game_id) VALUES ?";
+    "INSERT INTO pairs_grid (grid_zone_number, grid_pair_number, pairs_game_id) VALUES ?";
 
   connection.query(
     populatePairsGridQuery,
@@ -277,7 +322,7 @@ const populatePairsGrid = async (pairs_game_id: number) => {
       if (err) {
         console.log(err, "error populating pairs grid");
       } else {
-        console.log(result, "result populating pairs grid");
+        // console.log(result, "result populating pairs grid");
       }
     }
   );
@@ -294,19 +339,20 @@ const createPairsGame = async (userAddress: string, contestant: number) => {
     startTime: Date.now(),
   };
 
+  await createPairsGridTableIfNotExists();
+
   const createPairsGameQuery = "INSERT INTO pairs SET ?";
 
   let getCreatedPairsGameIdPromise = new Promise<number>(function (
     resolve,
     reject
   ) {
-    const createdPairsGameResponse = connection.query(
+    connection.query(
       createPairsGameQuery,
       pairsGameValue,
       function (error, results, fields) {
         if (error) return reject(error);
         if (results) {
-          createPairsGridTableIfNotExists();
           const createdPairsGameId = results.insertId;
           populatePairsGrid(createdPairsGameId);
           resolve(results.insertId);
@@ -385,13 +431,11 @@ const getLastCardPairNumber = async (
   const lastCardPairNumber =
     getLastCardPairNumberResponse[0].lastCardPairNumberRevealed;
 
-  console.log(lastCardPairNumber, "lastCardPairNumber");
-
   return lastCardPairNumber;
 };
 
-const updateLastCardPairRevealed = async (
-  _cardPairNumber: number,
+const updateLastPairNumberRevealed = async (
+  _cardPairNumber: number | null,
   _userAddress: string,
   _contestant: number
 ) => {
@@ -461,7 +505,7 @@ const incrementTimesClicked = async (
     );
   });
 
-  const incrementTimesClickedResponse = await incrementTimesClickedPromise;
+  await incrementTimesClickedPromise;
 };
 
 const getZoneClickObj = async (
@@ -469,10 +513,10 @@ const getZoneClickObj = async (
   _zoneClicked: number
 ) => {
   const getZoneClickedObjectPromise = new Promise<
-    [{ grid_pair_number: number }]
+    [{ grid_pair_number: number; is_grid_zone_paired: boolean }]
   >(function (resolve, reject) {
     let getCardAtZoneClickedQuery =
-      "SELECT grid_pair_number FROM pairs_grid WHERE pairs_game_id = ? AND grid_item_number = ?";
+      "SELECT grid_pair_number,is_grid_zone_paired FROM pairs_grid WHERE pairs_game_id = ? AND grid_zone_number = ?";
 
     connection.query(
       getCardAtZoneClickedQuery,
@@ -486,25 +530,26 @@ const getZoneClickObj = async (
 
   const getZoneClickedObjectResponse = await getZoneClickedObjectPromise;
 
-  const clickedResponseObj = getZoneClickedObjectResponse[0].grid_pair_number;
+  const clickedResponseObj = getZoneClickedObjectResponse[0];
 
   return clickedResponseObj;
 };
 
 const incrementPairsCompleted = async (
   _userAddress: string,
-  _contestant: number
+  _contestant: number,
+  _userPairsGameId: number
 ) => {
   const incrementPairsCompletedPromise = new Promise(function (
     resolve,
     reject
   ) {
     let incrementPairsCompletedQuery =
-      "UPDATE pairs SET pairsCompleted = pairsCompleted + 1 WHERE userAddress = ? AND contestant=?";
+      "UPDATE pairs,pairs_grid SET pairs.pairsCompleted = pairs.pairsCompleted + 1 WHERE pairs.userAddress = ? AND pairs.contestant=? AND pairs_grid.pairs_game_id = ?";
 
     connection.query(
       incrementPairsCompletedQuery,
-      [_userAddress, _contestant],
+      [_userAddress, _contestant, _userPairsGameId],
       function (error, results, fields) {
         if (error) reject(error);
         resolve(results);
@@ -590,7 +635,7 @@ const incrementCardsRevealed = async (
   await incrementCardsCurrentlyRevealedPromise;
 };
 
-const resetCardsRevealed = async (
+const resetNumberOfCardsRevealed = async (
   _userAddress: string,
   _contestant: number
 ) => {
@@ -682,3 +727,75 @@ const abandonGame = async (_userAddress: string, _contestant: number) => {
 };
 
 const isUserClickProcessingMap = new Map<string, boolean>();
+
+const handleClickWhenOneCardRevealed = async (
+  lastCardPairNumber: number,
+  clickedCardPairNumber: number,
+  userAddress: string,
+  contestant: number,
+  userPairsGameId: number,
+  userClickIdentifier: string,
+  timesClicked: number,
+  lastZoneClicked: number,
+  res: Response
+) => {
+  interface pairMadeResponseI {
+    cardPairNumber: number;
+    timesClicked: number;
+    isGameComplete: boolean;
+    cardsRevealed: 0;
+    lastZoneClicked: number;
+    isPairMade?: boolean;
+    playTime?: number;
+  }
+
+  const responseObject: pairMadeResponseI = {
+    cardPairNumber: clickedCardPairNumber,
+    timesClicked,
+    isGameComplete: false,
+    cardsRevealed: 0,
+    lastZoneClicked: lastZoneClicked,
+  };
+
+  if (lastCardPairNumber === clickedCardPairNumber) {
+    await incrementPairsCompleted(userAddress, contestant, userPairsGameId);
+    responseObject.isPairMade = true;
+    const pairsCompleted = await getPairsCompleted(userAddress, contestant);
+    if (pairsCompleted === 10) {
+      let playTime = await completeGameThenGetPlayTime(
+        userAddress,
+        contestant,
+        userClickIdentifier
+      );
+      responseObject.playTime = playTime;
+      responseObject.isGameComplete = true;
+    }
+  }
+  updateLastPairNumberRevealed(null, userAddress, contestant);
+  await resetNumberOfCardsRevealed(userAddress, contestant);
+
+  setTimeout(() => {
+    isUserClickProcessingMap.set(userClickIdentifier, false);
+  }, 1200);
+  res.status(200).json(responseObject);
+};
+
+const handleClickWhenNoCardRevealed = async (
+  userAddress: string,
+  contestant: number,
+  clickedCardPairNumber: number,
+  timesClicked: number,
+  userClickIdentifier: string,
+  res: Response
+) => {
+  await incrementCardsRevealed(userAddress, contestant);
+
+  updateLastPairNumberRevealed(clickedCardPairNumber, userAddress, contestant);
+  res.status(200).json({
+    cardPairNumber: clickedCardPairNumber,
+    timesClicked,
+    isGameComplete: false,
+    cardsRevealed: 1,
+  });
+  isUserClickProcessingMap.set(userClickIdentifier, false);
+};

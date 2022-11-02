@@ -31,8 +31,6 @@ export const verifyUser = async (
     const fetchedKey =
       getUserKeyForAddress.length && getUserKeyForAddress[0].userKey;
 
-    console.log(fetchedKey, "fetchedKey");
-
     if (fetchedKey === userKey) {
       if (!req.body.userAddress) req.body.userAddress = userAddress;
       if (!req.body.contestant) req.body.contestant = req.headers.contestant;
