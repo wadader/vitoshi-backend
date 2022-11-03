@@ -111,36 +111,9 @@ export const clickZone = async (
               userClickIdentifier,
               timesClicked,
               lastZoneClicked,
+              numberOfCardsCurrentlyRevealed,
               res
             );
-
-            // if (lastCardPairNumber === clickedCardPairNumber) {
-            //   await incrementPairsCompleted(
-            //     userAddress,
-            //     contestant,
-            //     userPairsGameId
-            //   );
-            //   const pairsCompleted = await getPairsCompleted(
-            //     userAddress,
-            //     contestant
-            //   );
-            //   if (pairsCompleted === 10) {
-            //     playTime = await completeGameThenGetPlayTime(
-            //       userAddress,
-            //       contestant,
-            //       userClickIdentifier
-            //     );
-            //   }
-            //   updateLastCardPairRevealed(null, userAddress, contestant);
-            // }
-            // await resetCardsRevealed(userAddress, contestant);
-            // updatedCardRevealed = 0;
-            // isUserClickProcessingMap.set(userClickIdentifier, false);
-            // res.status(200).json({
-            //   cardPairNumber: clickedCardPairNumber,
-            //   timesClicked,
-            //   isGameComplete: true,
-            // });
           }
 
           if (numberOfCardsCurrentlyRevealed === 0) {
@@ -152,20 +125,6 @@ export const clickZone = async (
               userClickIdentifier,
               res
             );
-            // await incrementCardsRevealed(userAddress, contestant);
-            // updatedCardRevealed = 1;
-            // updateLastCardPairRevealed(
-            //   clickedCardPairNumber,
-            //   userAddress,
-            //   contestant
-            // );
-            // res.status(200).json({
-            //   cardPairNumber: clickedCardPairNumber,
-            //   timesClicked,
-            //   isGameComplete: false,
-            //   cardsRevealed: updatedCardRevealed,
-            // });
-            // isUserClickProcessingMap.set(userClickIdentifier, false);
           }
         }
       }
@@ -737,6 +696,7 @@ const handleClickWhenOneCardRevealed = async (
   userClickIdentifier: string,
   timesClicked: number,
   lastZoneClicked: number,
+  numberOfCardsCurrentlyRevealed: number,
   res: Response
 ) => {
   interface pairMadeResponseI {
@@ -774,9 +734,16 @@ const handleClickWhenOneCardRevealed = async (
   updateLastPairNumberRevealed(null, userAddress, contestant);
   await resetNumberOfCardsRevealed(userAddress, contestant);
 
+  let waitTime;
+  if (numberOfCardsCurrentlyRevealed === 0) {
+    waitTime = 100;
+  } else {
+    waitTime = 1500;
+  }
+
   setTimeout(() => {
     isUserClickProcessingMap.set(userClickIdentifier, false);
-  }, 1200);
+  }, waitTime);
   res.status(200).json(responseObject);
 };
 
