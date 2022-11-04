@@ -61,7 +61,15 @@ export const clickZone = async (
       return;
     }
 
-    if (lastZoneClicked === zoneClicked) {
+    const numberOfCardsCurrentlyRevealed = await getCardsCurrentlyRevealed(
+      userAddress,
+      contestant
+    );
+
+    if (
+      numberOfCardsCurrentlyRevealed === 1 &&
+      lastZoneClicked === zoneClicked
+    ) {
       res.status(400).json({
         status: false,
         message: "zone clicked same as last zone clicked",
@@ -97,9 +105,6 @@ export const clickZone = async (
             userAddress,
             contestant
           );
-
-          const numberOfCardsCurrentlyRevealed =
-            await getCardsCurrentlyRevealed(userAddress, contestant);
 
           if (numberOfCardsCurrentlyRevealed === 1) {
             handleClickWhenOneCardRevealed(
@@ -171,8 +176,13 @@ export const abandonGameEndpoint = async (
     const contestant = req.body.contestant;
 
     if (userAddress && contestant !== undefined && contestant !== null) {
-      await abandonGame(userAddress, contestant);
-      res.status(200).json({ status: true, message: "pairs abandoned" });
+      const abandonGameSuccess = await abandonGame(userAddress, contestant);
+      if (abandonGameSuccess)
+        res.status(200).json({ status: true, message: "pairs abandoned" });
+      else
+        res
+          .status(400)
+          .json({ status: false, message: "could not abandon pairs" });
     }
   } catch (e) {
     console.log(e, "error");
@@ -666,23 +676,47 @@ const completeGameThenGetPlayTime = async (
 };
 
 const abandonGame = async (_userAddress: string, _contestant: number) => {
-  const abandonGamePromise = new Promise<void>(function (resolve, reject) {
-    const abandoneGameQuery =
-      "UPDATE pairs SET isPairsRunning = false, endTime = NULL, playTime = NULL,timesClicked = NULL WHERE userAddress = ? AND contestant=?";
+  const getPairsRunningPromise = new Promise<[{ isPairsRunning: boolean }]>(
+    function (resolve, reject) {
+      let getPairsRunningQuery =
+        "SELECT isPairsRunning from pairs WHERE userAddress = ? AND contestant=?";
 
-    connection.query(
-      abandoneGameQuery,
-      [_userAddress, _contestant],
-      function (error, results, fields) {
-        if (error) reject(error);
-        resolve(results);
-      }
-    );
-  });
+      connection.query(
+        getPairsRunningQuery,
+        [_userAddress, _contestant],
+        function (error, results, fields) {
+          if (error) reject(error);
+          resolve(results);
+        }
+      );
+    }
+  );
 
-  await abandonGamePromise;
-  const userClickIdentifier = `${_userAddress}-${_contestant}`;
-  isUserClickProcessingMap.delete(userClickIdentifier);
+  const isPairsRunningResponse = await getPairsRunningPromise;
+  const isPairsRunning = isPairsRunningResponse[0].isPairsRunning;
+
+  if (isPairsRunning) {
+    const abandonGamePromise = new Promise<void>(function (resolve, reject) {
+      const abandoneGameQuery =
+        "UPDATE pairs SET isPairsRunning = false, endTime = NULL, playTime = NULL,timesClicked = NULL WHERE userAddress = ? AND contestant=?";
+
+      connection.query(
+        abandoneGameQuery,
+        [_userAddress, _contestant],
+        function (error, results, fields) {
+          if (error) reject(error);
+          resolve(results);
+        }
+      );
+    });
+
+    await abandonGamePromise;
+    const userClickIdentifier = `${_userAddress}-${_contestant}`;
+    isUserClickProcessingMap.delete(userClickIdentifier);
+    return true;
+  } else {
+    return false;
+  }
 };
 
 const isUserClickProcessingMap = new Map<string, boolean>();
