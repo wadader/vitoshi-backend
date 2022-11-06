@@ -172,6 +172,8 @@ export const abandonGameEndpoint = async (
   next: NextFunction
 ) => {
   try {
+    console.log("attempting abandon game");
+
     const userAddress = req.body.userAddress;
     const contestant = req.body.contestant;
 
