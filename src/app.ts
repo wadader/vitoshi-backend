@@ -4,6 +4,7 @@ import cors from "cors";
 
 import { connection } from "./database/database";
 import { pairsRouter } from "./routes/pairs_route";
+import { tetrisRouter } from "./routes/tetris_route";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -21,6 +22,7 @@ app.use(express.json());
 app.use(cors());
 
 app.use("/api/pairs", pairsRouter);
+app.use("/api/tetris", tetrisRouter);
 
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");
@@ -31,5 +33,5 @@ const dbConnection = connection;
 
 app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
-  console.log("Pairs Backend");
+  console.log("Tetris Backend");
 });

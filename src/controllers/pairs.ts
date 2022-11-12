@@ -178,7 +178,7 @@ export const abandonGameEndpoint = async (
     const contestant = req.body.contestant;
 
     if (userAddress && contestant !== undefined && contestant !== null) {
-      const abandonGameSuccess = await abandonGame(userAddress, contestant);
+      const abandonGameSuccess = await abandonPairsGame(userAddress, contestant);
       if (abandonGameSuccess)
         res.status(200).json({ status: true, message: "pairs abandoned" });
       else
@@ -630,7 +630,7 @@ const resetNumberOfCardsRevealed = async (
   await resetCardsRevealedPromise;
 };
 
-const completeGameThenGetPlayTime = async (
+const completePairsThenGetPlayTime = async (
   _userAddress: string,
   _contestant: number,
   _userClickIdentifier: string
@@ -677,7 +677,7 @@ const completeGameThenGetPlayTime = async (
   return playTime;
 };
 
-const abandonGame = async (_userAddress: string, _contestant: number) => {
+const abandonPairsGame = async (_userAddress: string, _contestant: number) => {
   const getPairsRunningPromise = new Promise<[{ isPairsRunning: boolean }]>(
     function (resolve, reject) {
       let getPairsRunningQuery =
@@ -721,8 +721,6 @@ const abandonGame = async (_userAddress: string, _contestant: number) => {
   }
 };
 
-const isUserClickProcessingMap = new Map<string, boolean>();
-
 const handleClickWhenOneCardRevealed = async (
   lastCardPairNumber: number,
   clickedCardPairNumber: number,
@@ -758,7 +756,7 @@ const handleClickWhenOneCardRevealed = async (
     responseObject.isPairMade = true;
     const pairsCompleted = await getPairsCompleted(userAddress, contestant);
     if (pairsCompleted === 10) {
-      let playTime = await completeGameThenGetPlayTime(
+      let playTime = await completePairsThenGetPlayTime(
         userAddress,
         contestant,
         userClickIdentifier
@@ -802,3 +800,5 @@ const handleClickWhenNoCardRevealed = async (
   });
   isUserClickProcessingMap.set(userClickIdentifier, false);
 };
+
+const isUserClickProcessingMap = new Map<string, boolean>();
