@@ -11,7 +11,7 @@ const pairsRouter = express.Router();
 
 pairsRouter.post("/pairs", verifyUser, startPairs);
 pairsRouter.patch("/zone", verifyUser, clickZone);
-pairsRouter.get("/gameScore", getPairsScoreEndpoint);
+pairsRouter.get("/score", getPairsScoreEndpoint);
 pairsRouter.post("/abandon", verifyUser, abandonGameEndpoint);
 
 export { pairsRouter };
