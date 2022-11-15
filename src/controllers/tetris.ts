@@ -4,16 +4,12 @@ import { Server, Socket } from "socket.io";
 import { connection } from "../database/database";
 import { io, server } from "../app";
 import { ErrorI } from "../middleware/authentication/types";
-import { basePayloadI, scoredPayloadI } from "./types/tetris";
-
-type scoreAddedType = 40 | 100 | 300 | 1200;
-
-enum scoreToAddEnum {
-  oneRowCleared = 40,
-  twoRowsCleared = 100,
-  threeRowsCleared = 300,
-  fourRowsCleared = 1200,
-}
+import {
+  basePayloadI,
+  scoreAddedType,
+  scoredPayloadI,
+  scoreToAddEnum,
+} from "./types/tetris";
 
 const addScoreFromRowsClearedGuard = (_: any): never => {
   throw new Error("Invalid Score");
@@ -41,7 +37,7 @@ const startTetris = async (
           "Tetris 5 minutes Up - Completing"
         );
         endTetris(startTetrisPayload, socket);
-      }, 5000);
+      }, 30000);
       socket.emit("tetris:started", createdTetrisGameId);
     }
   } catch (e) {
@@ -92,15 +88,18 @@ const endTetris = async (endTetrisPayload: basePayloadI, socket: Socket) => {
     const contestant = endTetrisPayload.contestant;
     const user_address = endTetrisPayload.userAddress;
 
-    console.log(user_address, contestant, "Ending Tetris");
-
     const playTime = await completeTetrisGameThenGetPlayTime(
       user_address,
       contestant
     );
 
     if (playTime) {
-      socket.emit("tetris:ended");
+      const score = await getTetrisGameScore(user_address, contestant);
+      console.log(score, "endTetris");
+      socket.emit("tetris:ended", {
+        score: score?.total_score,
+        isAbandon: false,
+      });
       const userClickIdentifier = `${user_address}-${contestant}`;
       const puzzlePieceGeneratedTimer =
         puzzlePieceGeneratedTimerMap.get(userClickIdentifier);
@@ -167,7 +166,7 @@ const abandonTetrisGame = async (
     const userClickIdentifier = `${_userAddress}-${_contestant}`;
     puzzlePieceDroppedTimerMap.delete(userClickIdentifier);
     puzzlePieceGeneratedTimerMap.delete(userClickIdentifier);
-    socket.emit("tetris:ended", { isAbandon: true });
+    socket.emit("tetris:ended", { score: null, isAbandon: true });
     return true;
   } else {
     return false;
@@ -390,7 +389,7 @@ const createTetrisTableIfNotExists = () => {
       contestant INT NOT NULL,
       is_tetris_running BOOLEAN,
       times_scored INT NOT NULL,
-      total_score INT NOT NULL,
+      total_score INT,
       start_time BIGINT NOT NULL,
       end_time BIGINT,
       play_time BIGINT
