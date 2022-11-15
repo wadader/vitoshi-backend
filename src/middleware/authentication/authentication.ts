@@ -33,7 +33,12 @@ export const verifyUser = async (
 
     if (fetchedKey === userKey) {
       if (!req.body.userAddress) req.body.userAddress = userAddress;
-      if (!req.body.contestant) req.body.contestant = req.headers.contestant;
+      if (
+        !req.body.contestant &&
+        req.headers.contestant !== undefined &&
+        req.headers.contestant !== null
+      )
+        req.body.contestant = req.headers.contestant;
       next();
     } else {
       const err: ErrorI = new Error("User not verified");
