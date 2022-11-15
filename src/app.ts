@@ -1,10 +1,13 @@
 import express from "express";
 import { Request, Response } from "express";
 import cors from "cors";
+import { Server, Socket } from "socket.io";
 
 import { connection } from "./database/database";
 import { pairsRouter } from "./routes/pairs_route";
 import { tetrisRouter } from "./routes/tetris_route";
+import { registerSocketTetrisHandlers } from "./controllers/tetris";
+import { ErrorI } from "./middleware/authentication/types";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -31,7 +34,72 @@ app.get("*", function (req: Request, res: Response) {
 
 const dbConnection = connection;
 
-app.listen(PORT, () => {
+export const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
   console.log("Tetris Backend");
 });
+
+export const io = new Server(server, {
+  cors: {
+    origin: "*",
+  },
+});
+
+interface extendedSocket extends Socket {
+  userAddress?: string;
+  contestant?: number;
+}
+
+io.use(async (socket: extendedSocket, next) => {
+  try {
+    const userAddress = socket.handshake.auth.userAddress;
+    const userKey = socket.handshake.auth.userKey;
+    console.log(userAddress, "userAddress");
+    console.log(userKey, "userKey");
+
+    const getUserKeyForAddressPromise = new Promise<[{ userKey: string }]>(
+      function (resolve, reject) {
+        connection.query(
+          "SELECT userKey from users WHERE userAddress = ?",
+          [userAddress],
+          function (error, results, fields) {
+            if (error) {
+              reject(error);
+            } else {
+              resolve(results);
+            }
+          }
+        );
+      }
+    );
+    const getUserKeyForAddress = await getUserKeyForAddressPromise;
+
+    const fetchedKey =
+      getUserKeyForAddress.length && getUserKeyForAddress[0].userKey;
+
+    if (fetchedKey === userKey) {
+      if (!socket.userAddress) socket.userAddress = userAddress;
+      next();
+    } else {
+      const err: ErrorI = new Error("User not verified");
+      return next(err);
+    }
+  } catch (err) {
+    console.log(err, "authorizing socket error");
+    const authErr = new Error("authorizing socket error");
+    next(authErr);
+  }
+});
+
+const onConnection = (socket: Socket) => {
+  console.log(socket.id, "socket.id connected");
+
+  socket.on("disconnect", (reason) => {
+    console.log(socket.id, reason, "id, disconnect reason");
+  });
+
+  registerSocketTetrisHandlers(io, socket);
+};
+
+io.on("connection", onConnection);
+
