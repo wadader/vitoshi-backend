@@ -29,7 +29,7 @@ app.use("/api/tetris", tetrisRouter);
 
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");
-  res.json({ status: "404" });
+  res.status(400).json({ status: "404" });
 });
 
 const dbConnection = connection;
@@ -41,7 +41,7 @@ export const server = app.listen(PORT, () => {
 
 export const io = new Server(server, {
   cors: {
-    origin: "*",
+    origin: "https://vitoshisgames.co.uk",
   },
 });
 
@@ -102,4 +102,3 @@ const onConnection = (socket: Socket) => {
 };
 
 io.on("connection", onConnection);
-

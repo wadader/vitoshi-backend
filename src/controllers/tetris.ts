@@ -27,6 +27,9 @@ const startTetris = async (
 
     createTetrisTableIfNotExists();
 
+    const userScore = await getTetrisGameScore(userAddress,contestant);
+    if(userScore?.total_score !== undefined ) return
+
     const createdTetrisGameId = await createTetrisGame(userAddress, contestant);
     if (createdTetrisGameId !== undefined && createdTetrisGameId !== null) {
       setUserTetrisTimeOutTimers(20, 7, userAddress, contestant, socket);
@@ -37,7 +40,7 @@ const startTetris = async (
           "Tetris 5 minutes Up - Completing"
         );
         endTetris(startTetrisPayload, socket);
-      }, 30000);
+      }, 180000);
       socket.emit("tetris:started", createdTetrisGameId);
     }
   } catch (e) {
