@@ -1,9 +1,8 @@
 import { NextFunction, Request, Response } from "express";
-import { Server, Socket } from "socket.io";
+import { Socket } from "socket.io";
 
 import { connection } from "../database/database";
-import { io, server } from "../app";
-import { ErrorI } from "../middleware/authentication/types";
+
 import {
   basePayloadI,
   scoreAddedType,
@@ -27,20 +26,21 @@ const startTetris = async (
 
     createTetrisTableIfNotExists();
 
-    const userScore = await getTetrisGameScore(userAddress,contestant);
-    if(userScore?.total_score !== undefined ) return
+    const userScore = await getTetrisGameScore(userAddress, contestant);
+    if (userScore?.total_score !== undefined) return;
 
     const createdTetrisGameId = await createTetrisGame(userAddress, contestant);
     if (createdTetrisGameId !== undefined && createdTetrisGameId !== null) {
-      setUserTetrisTimeOutTimers(20, 7, userAddress, contestant, socket);
-      setTimeout(() => {
-        console.log(
-          userAddress,
-          contestant,
-          "Tetris 5 minutes Up - Completing"
-        );
-        endTetris(startTetrisPayload, socket);
-      }, 180000);
+      setUserTetrisTimeOutTimers(
+        20,
+        7,
+        180000,
+        userAddress,
+        contestant,
+        socket,
+        startTetrisPayload
+      );
+
       socket.emit("tetris:started", createdTetrisGameId);
     }
   } catch (e) {
@@ -104,12 +104,9 @@ const endTetris = async (endTetrisPayload: basePayloadI, socket: Socket) => {
         isAbandon: false,
       });
       const userClickIdentifier = `${user_address}-${contestant}`;
-      const puzzlePieceGeneratedTimer =
-        puzzlePieceGeneratedTimerMap.get(userClickIdentifier);
-      const puzzlePieceDroppedTimer =
-        puzzlePieceDroppedTimerMap.get(userClickIdentifier);
-      clearTimeout(puzzlePieceGeneratedTimer);
-      clearTimeout(puzzlePieceDroppedTimer);
+
+      clearTimers(userClickIdentifier);
+
       socket.disconnect(true);
     } else console.log(playTime, "playtime : game ended - playtime problem");
   } catch (e) {
@@ -167,8 +164,7 @@ const abandonTetrisGame = async (
 
     await abandonTetrisGamePromise;
     const userClickIdentifier = `${_userAddress}-${_contestant}`;
-    puzzlePieceDroppedTimerMap.delete(userClickIdentifier);
-    puzzlePieceGeneratedTimerMap.delete(userClickIdentifier);
+    clearTimers(userClickIdentifier);
     socket.emit("tetris:ended", { score: null, isAbandon: true });
     return true;
   } else {
@@ -461,9 +457,11 @@ const completeTetrisGameThenGetPlayTime = async (
 const setUserTetrisTimeOutTimers = async (
   timeoutGeneratedAfterXSeconds: number,
   timeoutDroppedAfterYSeconds: number,
+  gameTotalTimeInSeconds: number,
   _userAddress: string,
   _contestant: number,
-  socket: Socket
+  socket: Socket,
+  startTetrisPayload: basePayloadI
 ) => {
   timeoutGeneratedAfterXSeconds = timeoutGeneratedAfterXSeconds * 1000;
   timeoutDroppedAfterYSeconds = timeoutDroppedAfterYSeconds * 1000;
@@ -482,6 +480,11 @@ const setUserTetrisTimeOutTimers = async (
     console.log("abandoned tetris after dropped timeout");
   }, timeoutDroppedAfterYSeconds);
 
+  const totalTetrisTimer = setTimeout(() => {
+    console.log(_userAddress, _contestant, "Tetris 5 minutes Up - Completing");
+    endTetris(startTetrisPayload, socket);
+  }, gameTotalTimeInSeconds);
+
   const userClickIdentifier = `${_userAddress}-${_contestant}`;
 
   puzzlePieceGeneratedTimerMap.set(
@@ -490,6 +493,8 @@ const setUserTetrisTimeOutTimers = async (
   );
 
   puzzlePieceDroppedTimerMap.set(userClickIdentifier, puzzlePieceDroppedTimer);
+
+  tetrisTotalGameTimerMap.set(userClickIdentifier, totalTetrisTimer);
 };
 
 const newPuzzlePieceGenerated = async (
@@ -570,9 +575,24 @@ const getUserTimers = (_userClickIdentifier: string) => {
     puzzlePieceGeneratedTimerMap.get(_userClickIdentifier);
   const puzzleDroppedTimer =
     puzzlePieceDroppedTimerMap.get(_userClickIdentifier);
+  const tetrisTotalGameTimer =
+    tetrisTotalGameTimerMap.get(_userClickIdentifier);
 
-  return { puzzleGeneratedTimer, puzzleDroppedTimer };
+  return { puzzleGeneratedTimer, puzzleDroppedTimer, tetrisTotalGameTimer };
+};
+
+const clearTimers = (_userClickIdentifier: string) => {
+  const { puzzleDroppedTimer, puzzleGeneratedTimer, tetrisTotalGameTimer } =
+    getUserTimers(_userClickIdentifier);
+  clearTimeout(puzzleDroppedTimer);
+  clearTimeout(puzzleGeneratedTimer);
+  clearTimeout(tetrisTotalGameTimer);
+
+  puzzlePieceDroppedTimerMap.delete(_userClickIdentifier);
+  puzzlePieceGeneratedTimerMap.delete(_userClickIdentifier);
+  tetrisTotalGameTimerMap.delete(_userClickIdentifier);
 };
 
 const puzzlePieceGeneratedTimerMap = new Map<string, NodeJS.Timeout>();
 const puzzlePieceDroppedTimerMap = new Map<string, NodeJS.Timeout>();
+const tetrisTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
