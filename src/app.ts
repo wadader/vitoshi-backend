@@ -1,12 +1,13 @@
 import express from "express";
 import { Request, Response } from "express";
 import cors from "cors";
+import SimpleCrypto from "simple-crypto-js";
 import { Server, Socket } from "socket.io";
 
 import { connection } from "./database/database";
 import { pairsRouter } from "./routes/pairs_route";
 import { tetrisRouter } from "./routes/tetris_route";
-import { registerSocketTetrisHandlers } from "./controllers/tetris";
+import { abandonTetrisGame, registerSocketTetrisHandlers } from "./controllers/tetris";
 import { ErrorI } from "./middleware/authentication/types";
 
 //port number should be between 49152 & 65535
@@ -41,7 +42,8 @@ export const server = app.listen(PORT, () => {
 
 export const io = new Server(server, {
   cors: {
-    origin: "https://vitoshisgames.co.uk",
+    // origin: "https://vitoshisgames.co.uk",
+    origin: "*",
   },
 });
 
@@ -50,12 +52,25 @@ interface extendedSocket extends Socket {
   contestant?: number;
 }
 
+//Tetris decrypt value from front-end
+const tetrisCrypto = new SimpleCrypto(process.env.TETRIS_KEY);
+// socket authentication middleware
 io.use(async (socket: extendedSocket, next) => {
   try {
+    
+    const userKeyEncrypted = socket.handshake.auth.userKey;
+
+    const userKey = tetrisCrypto.decrypt(userKeyEncrypted);
     const userAddress = socket.handshake.auth.userAddress;
-    const userKey = socket.handshake.auth.userKey;
-    console.log(userAddress, "userAddress");
-    console.log(userKey, "userKey");
+    const contestant = socket.handshake.auth.contestant;
+
+    if(userKey === undefined || userAddress === undefined || contestant === undefined)
+    {
+      const authErr = new Error("auth incomplete");
+      next(authErr);
+      return
+    }
+
 
     const getUserKeyForAddressPromise = new Promise<[{ userKey: string }]>(
       function (resolve, reject) {
@@ -77,7 +92,10 @@ io.use(async (socket: extendedSocket, next) => {
     const fetchedKey =
       getUserKeyForAddress.length && getUserKeyForAddress[0].userKey;
 
+    console.log(fetchedKey, "fetchedKey");
+
     if (fetchedKey === userKey) {
+      console.log("authenticated");
       if (!socket.userAddress) socket.userAddress = userAddress;
       next();
     } else {
@@ -91,11 +109,30 @@ io.use(async (socket: extendedSocket, next) => {
   }
 });
 
+export const userDisconnectTimerMap = new Map<string, NodeJS.Timeout>();
+
 const onConnection = (socket: Socket) => {
-  console.log(socket.id, "socket.id connected");
+  
+  console.log(socket.handshake.auth, "socket.handshake");
+  const user_address = socket.handshake.auth.userAddress;
+  const contestant = socket.handshake.auth.contestant;
+  const userClickIdentifier = `${user_address}-${contestant}`;
+  console.log(userClickIdentifier, "userClickIdentifier");
+  const userDisconnectTimer = userDisconnectTimerMap.get(userClickIdentifier);
+  if (userDisconnectTimer) {
+    clearTimeout(userDisconnectTimer);
+  }
 
   socket.on("disconnect", (reason) => {
     console.log(socket.id, reason, "id, disconnect reason");
+
+    console.log(userClickIdentifier, "User Disconnected -Abandoning in 3s");
+    const userDisconnectTimer = setTimeout(async() => {
+      await abandonTetrisGame(user_address, contestant,socket);
+      console.log(userClickIdentifier, "User Disconnected for 3s, Abandoned");
+    }, 3000);
+
+    userDisconnectTimerMap.set(userClickIdentifier,userDisconnectTimer);
   });
 
   registerSocketTetrisHandlers(io, socket);
