@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { Socket } from "socket.io";
+import { userDisconnectTimerMap } from "../app";
 
 import { connection } from "../database/database";
 
@@ -34,7 +35,7 @@ const startTetris = async (
       setUserTetrisTimeOutTimers(
         20,
         7,
-        180000,
+        60000,
         userAddress,
         contestant,
         socket,
@@ -114,7 +115,7 @@ const endTetris = async (endTetrisPayload: basePayloadI, socket: Socket) => {
   }
 };
 
-const abandonTetrisGame = async (
+export const abandonTetrisGame = async (
   _userAddress: string,
   _contestant: number,
   socket: Socket
@@ -577,20 +578,32 @@ const getUserTimers = (_userClickIdentifier: string) => {
     puzzlePieceDroppedTimerMap.get(_userClickIdentifier);
   const tetrisTotalGameTimer =
     tetrisTotalGameTimerMap.get(_userClickIdentifier);
+  const userDisconnectTimer = userDisconnectTimerMap.get(_userClickIdentifier);
 
-  return { puzzleGeneratedTimer, puzzleDroppedTimer, tetrisTotalGameTimer };
+  return {
+    puzzleGeneratedTimer,
+    puzzleDroppedTimer,
+    tetrisTotalGameTimer,
+    userDisconnectTimer,
+  };
 };
 
 const clearTimers = (_userClickIdentifier: string) => {
-  const { puzzleDroppedTimer, puzzleGeneratedTimer, tetrisTotalGameTimer } =
-    getUserTimers(_userClickIdentifier);
+  const {
+    puzzleDroppedTimer,
+    puzzleGeneratedTimer,
+    tetrisTotalGameTimer,
+    userDisconnectTimer,
+  } = getUserTimers(_userClickIdentifier);
   clearTimeout(puzzleDroppedTimer);
   clearTimeout(puzzleGeneratedTimer);
   clearTimeout(tetrisTotalGameTimer);
+  clearTimeout(userDisconnectTimer);
 
   puzzlePieceDroppedTimerMap.delete(_userClickIdentifier);
   puzzlePieceGeneratedTimerMap.delete(_userClickIdentifier);
   tetrisTotalGameTimerMap.delete(_userClickIdentifier);
+  userDisconnectTimerMap.delete(_userClickIdentifier);
 };
 
 const puzzlePieceGeneratedTimerMap = new Map<string, NodeJS.Timeout>();
