@@ -8,9 +8,40 @@ export const verifyUser = async (
   next: NextFunction
 ) => {
   try {
-    const userAddress = req.headers.useraddress;
-    const userKey = req.headers.userkey;
+    let userAddress = req.headers.useraddress;
+    let userKey = req.headers.userkey;
 
+    if (userAddress === undefined || userKey === undefined) return;
+    if (Array.isArray(userAddress)) userAddress = userAddress[0];
+    if (Array.isArray(userKey)) userKey = userKey[0];
+
+    doesUserKeyMatch(userAddress, userKey).then((doesUserKeyMatchResponse) => {
+      if (doesUserKeyMatchResponse) {
+        if (!req.body.userAddress) req.body.userAddress = userAddress;
+        if (
+          !req.body.contestant &&
+          req.headers.contestant !== undefined &&
+          req.headers.contestant !== null
+        )  
+          req.body.contestant = req.headers.contestant;
+        next();
+      } else {
+        const err: ErrorI = new Error("User not verified");
+        err.status = 401;
+        return next(err);
+      }
+    });
+  } catch (err) {
+    console.log(err, "auth error");
+    res.status(500).json({ err });
+  }
+};
+
+export const doesUserKeyMatch = async (
+  userAddress: string,
+  userKey: string
+) => {
+  try {
     const getUserKeyForAddressPromise = new Promise<[{ userKey: string }]>(
       function (resolve, reject) {
         connection.query(
@@ -32,21 +63,12 @@ export const verifyUser = async (
       getUserKeyForAddress.length && getUserKeyForAddress[0].userKey;
 
     if (fetchedKey === userKey) {
-      if (!req.body.userAddress) req.body.userAddress = userAddress;
-      if (
-        !req.body.contestant &&
-        req.headers.contestant !== undefined &&
-        req.headers.contestant !== null
-      )
-        req.body.contestant = req.headers.contestant;
-      next();
+      return true;
     } else {
-      const err: ErrorI = new Error("User not verified");
-      err.status = 401;
-      return next(err);
+      return false;
     }
   } catch (err) {
     console.log(err, "auth error");
-    res.status(500).json({ err });
+    return err;
   }
 };
