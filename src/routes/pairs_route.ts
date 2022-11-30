@@ -1,16 +1,16 @@
 import express from "express";
 import {
-  startPairs,
-  clickZone,
+  handleClickZone,
   getPairsScoreEndpoint,
   abandonGameEndpoint,
+  handleStartPairs,
 } from "../controllers/pairs";
 import { verifyUser } from "../middleware/authentication/authentication";
 
 const pairsRouter = express.Router();
 
-pairsRouter.post("/pairs", verifyUser, startPairs);
-pairsRouter.patch("/zone", verifyUser, clickZone);
+pairsRouter.post("/pairs", verifyUser, handleStartPairs);
+pairsRouter.patch("/zone", verifyUser, handleClickZone);
 pairsRouter.get("/score", getPairsScoreEndpoint);
 pairsRouter.post("/abandon", verifyUser, abandonGameEndpoint);
 

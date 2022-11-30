@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { connection } from "../database/database";
 
-export const startPairs = async (
+export const handleStartPairs = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -10,22 +10,40 @@ export const startPairs = async (
     const contestant = req.body.contestant;
     const userAddress = req.body.userAddress;
 
-    console.log("Starting Pairs");
+    const pairsGameScore = await getPairsGameScore(contestant);
 
-    createPairsTableIfNotExists();
+    if (pairsGameScore?.playTime) {
+      res
+        .status(400)
+        .json({ status: false, message: "contestant already played pairs" });
+    }
 
-    const createdPairsGameId = await createPairsGame(userAddress, contestant);
-    if (createdPairsGameId !== undefined && createdPairsGameId !== null) {
-      //
-      res.json({ status: true, createdPairsGameId });
+    const startPairsResult = await startPairs(userAddress, contestant);
+    if (startPairsResult.status) {
+      res.status(200).json(startPairsResult);
+    } else {
+      res.status(400).json({ startPairsResult });
     }
   } catch (e) {
-    console.log(e, "error starting pairs");
-    res.status(500).json({ error: e });
+    res.status(500).json({ status: false, error: true });
   }
 };
 
-export const clickZone = async (
+const startPairs = async (_userAddress: string, _contestant: number) => {
+  try {
+    createPairsTableIfNotExists();
+
+    const createdPairsGameId = await createPairsGame(_userAddress, _contestant);
+    if (createdPairsGameId !== undefined && createdPairsGameId !== null) {
+      return { status: true, createdPairsGameId };
+    } else throw "createdGameIdNullish";
+  } catch (e) {
+    console.log(e, "error starting pairs");
+    return { status: false, error: e };
+  }
+};
+
+export const handleClickZone = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -97,7 +115,7 @@ export const clickZone = async (
 
         incrementTimesClicked(userAddress, contestant);
 
-        const pairsGameScore = await getPairsGameScore(userAddress, contestant);
+        const pairsGameScore = await getPairsGameScore(contestant);
 
         const timesClicked = pairsGameScore?.timesClicked;
         if (timesClicked) {
@@ -151,10 +169,7 @@ export const getPairsScoreEndpoint = async (
     const contestant = req.query.contestant;
 
     if (userAddress && contestant !== undefined && contestant !== null) {
-      const pairsGameScore = await getPairsGameScore(
-        String(userAddress),
-        Number(contestant)
-      );
+      const pairsGameScore = await getPairsGameScore(Number(contestant));
 
       const timesClicked = pairsGameScore?.timesClicked;
       const playTime = pairsGameScore?.playTime;
@@ -178,7 +193,10 @@ export const abandonGameEndpoint = async (
     const contestant = req.body.contestant;
 
     if (userAddress && contestant !== undefined && contestant !== null) {
-      const abandonGameSuccess = await abandonPairsGame(userAddress, contestant);
+      const abandonGameSuccess = await abandonPairsGame(
+        userAddress,
+        contestant
+      );
       if (abandonGameSuccess)
         res.status(200).json({ status: true, message: "pairs abandoned" });
       else
@@ -192,16 +210,20 @@ export const abandonGameEndpoint = async (
   }
 };
 
-const getPairsGameScore = async (_userAddress: string, _contestant: number) => {
+const getPairsGameScore = async (_contestant: number) => {
   const getPairsGameScorePromise = new Promise<
     [{ timesClicked: number; playTime: number }]
   >(function (resolve, reject) {
-    const getPairsGameScoreQuery =
-      "SELECT timesClicked,playTime FROM pairs WHERE userAddress = ? AND contestant = ?";
+    const getPairsGameScoreQuery = `SELECT
+        timesClicked, playTime
+      FROM
+        pairs
+      WHERE
+        contestant = ?`;
 
     connection.query(
       getPairsGameScoreQuery,
-      [_userAddress, _contestant],
+      [_contestant],
       function (err, result) {
         if (err) {
           console.log(err, "getPairsGameScore err");
