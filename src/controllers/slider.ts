@@ -1,0 +1,429 @@
+import { NextFunction, Request, Response } from "express";
+import { connection } from "../database/database";
+
+export const startSlider = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const contestant = req.body.contestant;
+    const userAddress = req.body.userAddress;
+
+    const userSliderGameId = await createSliderGame(userAddress, contestant);
+    if (userSliderGameId !== undefined && userSliderGameId !== null) {
+      res.json({ status: true, createdSliderGameId: userSliderGameId });
+    }
+    else throw "createdGameIdNullish"
+  } catch (e) {
+    console.log(e, "error starting slider");
+    res.status(500).json({ error: e });
+  }
+};
+
+export const handleTileClick = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const tileIndex = req.body.tileIndex;
+    const userSliderGameId = req.body.userSliderGameId;
+
+    const userAddress = req.body.userAddress;
+    const contestant = req.body.contestant;
+
+    const isSliderRunning = await getIsSliderRunning(userAddress, contestant);
+
+    if (!isSliderRunning) return;
+
+    await moveTile(userAddress, contestant, tileIndex, userSliderGameId);
+    res.status(200).json({
+      tileIndex,
+      // timesClicked,
+      isSliderGameComplete: false,
+      // cardsRevealed: 1,
+    });
+  } catch (e) {
+    console.log(e, "error getting clicked card");
+    res.status(500).json({ error: e });
+  }
+};
+
+export const getSliderScoreEndpoint = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    createSliderTableIfNotExists();
+    const userAddress = req.query.userAddress;
+    const contestant = req.query.contestant;
+
+    if (userAddress && contestant !== undefined && contestant !== null) {
+      const sliderGameScore = await getSliderGameScore(
+        String(userAddress),
+        Number(contestant)
+      );
+
+      const timesClicked = sliderGameScore?.times_clicked;
+      const playTime = sliderGameScore?.play_time;
+      res.status(200).json({ timesClicked, playTime });
+    }
+  } catch (e) {
+    console.log(e, "error");
+    res.status(500).json({});
+  }
+};
+
+const getSliderGameScore = async (_userAddress: string, _contestant: number) => {
+  const getSliderGameScorePromise = new Promise<
+    [{ times_clicked: number; play_time: number }]
+  >(function (resolve, reject) {
+    const getSliderGameScoreQuery =
+      "SELECT times_clicked, play_time FROM slider WHERE user_address = ? AND contestant = ?";
+
+    connection.query(
+      getSliderGameScoreQuery,
+      [_userAddress, _contestant],
+      function (err, result) {
+        if (err) {
+          console.log(err, "getSliderScore err");
+          reject(err);
+        }
+        if (result) {
+          resolve(result);
+        }
+      }
+    );
+  });
+
+  const sliderGameScore = await getSliderGameScorePromise;
+  if (sliderGameScore.length) return sliderGameScore[0];
+  else return;
+};
+
+const populateSliderGrid = async (slider_game_id: number) => {
+  const generatedSliderArr = generateSliderGrid();
+  let sliderGameGridValsArr: [number, number, number][] = [];
+
+  for (let i = 0; i < generatedSliderArr.length; i++) {
+    const sliderGameGridItem: [number, number, number] = [
+      i,
+      generatedSliderArr[i],
+      slider_game_id,
+    ];
+    console.log(generatedSliderArr[i], "(generatedSliderArr[i])");
+    sliderGameGridValsArr[i] = sliderGameGridItem;
+  }
+
+  const populateSliderGridQuery =
+    "INSERT INTO slider_grid (slider_piece_number, slider_zone_number, slider_game_id) VALUES ?";
+
+  connection.query(
+    populateSliderGridQuery,
+    [sliderGameGridValsArr],
+    function (err, result) {
+      if (err) {
+        console.log(err, "error populating slider_grid");
+      } else {
+        // console.log(result, "result populating slider_grid");
+      }
+    }
+  );
+};
+
+const createSliderGame = async (userAddress: string, contestant: number) => {
+  const sliderGameValue = {
+    userAddress,
+    contestant,
+    isSliderRunning: true,
+    timesClicked: 0,
+    startTime: Date.now(),
+  };
+
+  await createSliderTableIfNotExists();
+  await createSliderGridTableIfNotExists();
+
+  const createSliderGameQuery = "INSERT INTO slider SET ?";
+
+  let getCreatedSliderGameIdPromise = new Promise<number>(function (
+    resolve,
+    reject
+  ) {
+    connection.query(
+      createSliderGameQuery,
+      sliderGameValue,
+      function (error, results, fields) {
+        if (error) return reject(error);
+        if (results) {
+          const createdSliderGameId = results.insertId;
+          populateSliderGrid(createdSliderGameId);
+          resolve(results.insertId);
+        }
+      }
+    );
+  });
+
+  let createdSliderGameId = await getCreatedSliderGameIdPromise;
+  return createdSliderGameId;
+};
+
+const createSliderGridTableIfNotExists = async () => {
+  let createSliderGridTablePromise = new Promise<void>(function (
+    resolve,
+    reject
+  ) {
+    const createSliderGridTableQuery = `CREATE TABLE IF NOT EXISTS slider_grid (
+      slider_grid_piece_id INT AUTO_INCREMENT PRIMARY KEY,
+      slider_piece_number INT NOT NULL,
+      slider_zone_number INT NOT NULL,
+      slider_game_id INT NOT NULL,
+      FOREIGN KEY (slider_game_id) REFERENCES slider (slider_game_id)
+      )`;
+
+    connection.query(createSliderGridTableQuery, function (err, result) {
+      if (err) {
+        console.log(err, "error creating slider_grid table");
+        reject(err);
+      }
+      if (result) {
+      }
+      console.log(result, "slider_grid table Created");
+      resolve(result);
+    });
+  });
+  await createSliderGridTablePromise;
+};
+
+const createSliderTableIfNotExists = async () => {
+  const createSliderTableQuery = `CREATE TABLE IF NOT EXISTS slider (
+      slider_game_id INT AUTO_INCREMENT PRIMARY KEY, 
+      user_address VARCHAR(255) NOT NULL, 
+      contestant INT NOT NULL,
+      is_slider_running BOOLEAN,
+      times_clicked INT,
+      start_time BIGINT NOT NULL,
+      end_time BIGINT,
+      play_time BIGINT,
+          )`;
+
+  connection.query(createSliderTableQuery, function (err, result) {
+    if (err) {
+      console.log(err, "error creating slider table");
+    }
+  });
+};
+
+async function moveTile(
+  _userAddress: string,
+  _contestant: number,
+  tileIndex: number,
+  slider_game_id: number
+) {
+  const isSliderRunning = await getIsSliderRunning(_userAddress, _contestant);
+
+  if (!isSliderRunning) return;
+
+  await incrementSliderTimesClicked(_userAddress, _contestant);
+  await swap(tileIndex, slider_game_id);
+}
+
+const incrementSliderTimesClicked = async (
+  _userAddress: string,
+  _contestant: number
+) => {
+  const incrementSliderTimesClickedPromise = new Promise<void>(function (
+    resolve,
+    reject
+  ) {
+    let incrementSliderTimesClickedQuery =
+      "UPDATE slider SET times_clicked = times_clicked + 1 WHERE user_address = ? AND contestant=?";
+
+    connection.query(
+      incrementSliderTimesClickedQuery,
+      [_userAddress, _contestant],
+      function (error, results, fields) {
+        if (error) reject(error);
+        resolve(results);
+      }
+    );
+  });
+
+  await incrementSliderTimesClickedPromise;
+};
+
+const getIsSliderRunning = async (
+  _userAddress: string,
+  _contestant: number
+) => {
+  const getIsSliderRunningPromise = new Promise<
+    [{ is_slider_running: boolean }]
+  >(function (resolve, reject) {
+    const getIsSliderRunningQuery = `
+        SELECT 
+          is_slider_running
+        FROM
+          slider
+        WHERE
+          user_address = ? AND contestant = ?
+        `;
+
+    connection.query(
+      getIsSliderRunningQuery,
+      [_userAddress, _contestant],
+      function (error, results) {
+        if (error) reject(error);
+        if (results) resolve(results);
+      }
+    );
+  });
+
+  const isSliderRunningResult = await getIsSliderRunningPromise;
+  const isSliderRunning = isSliderRunningResult[0].is_slider_running;
+  return isSliderRunning;
+};
+
+
+function generateSliderGrid() {
+  const range = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+  let sliderRandomGrid: number[];
+
+  do {
+    sliderRandomGrid = shuffle(range);
+  } while (
+    isSolved(sliderRandomGrid) ||
+    !isSolvable(sliderRandomGrid, ROWS, COLS)
+  );
+  return sliderRandomGrid;
+}
+
+function shuffle(array: number[]) {
+  let i = array.length,
+    j = 0,
+    temp;
+
+  while (i--) {
+    j = Math.floor(Math.random() * (i + 1));
+
+    // swap randomly chosen element with current element
+    temp = array[i];
+    array[i] = array[j];
+    array[j] = temp;
+  }
+
+  return array;
+}
+
+async function swap(tileIndex: number, slider_game_id: number) {
+  const sliderPieces = await getSliderPieces(slider_game_id);
+  const holeIndex = sliderPieces.findIndex(
+    (piece_info) => piece_info.slider_piece_number === HOLE
+  );
+
+  if (canSwap(tileIndex, holeIndex)) {
+    const zonePosArr = sliderPieces.map(
+      (slider_piece) => slider_piece.slider_zone_number
+    );
+    const newZonePosArr = swapInner(zonePosArr, tileIndex, holeIndex);
+
+    const updateSliderZonesQuery = `
+      UPDATE
+        slider_grid
+      SET
+        slider_zone_number = ?
+      WHERE
+      slider_piece_number = ?
+      `;
+
+    sliderPieces.forEach((slider_piece, i) => {
+      connection.query(
+        updateSliderZonesQuery,
+        [newZonePosArr[i], slider_piece.slider_piece_number],
+        function (error, results) {
+          if (error) console.error(error, "error swapping slider gird piece");
+          // if (results)
+        }
+      );
+    });
+  }
+}
+
+function swapInner(numbers: number[], src: number, dest: number) {
+  numbers = structuredClone(numbers);
+  [numbers[src], numbers[dest]] = [numbers[dest], numbers[src]];
+  return numbers;
+}
+
+function canSwap(src: number, dest: number) {
+  const { row: srcRow, col: srcCol } = getMatrixPosition(src);
+  const { row: destRow, col: destCol } = getMatrixPosition(dest);
+  return Math.abs(srcRow - destRow) + Math.abs(srcCol - destCol) === 1;
+}
+
+// Get the row/col pair from a linear index.
+function getMatrixPosition(index: number) {
+  return {
+    row: Math.floor(index / COLS),
+    col: index % COLS,
+  };
+}
+
+function getIsSolved(numbers: number[]) {
+  const solved = isSolved(numbers);
+  return solved;
+}
+
+function isSolved(numbers: number[]) {
+  for (let i = 0, l = numbers.length; i < l; i++) {
+    if (numbers[i] !== i) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Checks if the puzzle can be solved.
+function isSolvable(numbers: number[], rows: number, cols: number) {
+  let product = 1;
+  for (let i = 1, l = rows * cols - 1; i <= l; i++) {
+    for (let j = i + 1, m = l + 1; j <= m; j++) {
+      product *= (numbers[i - 1] - numbers[j - 1]) / (i - j);
+    }
+  }
+  return Math.round(product) === 1;
+}
+
+async function getSliderPieces(slider_game_id: number) {
+  let getSliderPiecesPromise = new Promise<
+    { slider_piece_number: number; slider_zone_number: number }[]
+  >(function (resolve, reject) {
+    let getSliderPiecesQuery = `
+  SELECT
+    slider_piece_number, slider_zone_number
+  FROM
+    slider_grid 
+  WHERE
+    slider_game_id = ?`;
+
+    connection.query(
+      getSliderPiecesQuery,
+      [slider_game_id],
+      function (error, results) {
+        if (error) reject(error);
+        if (results) resolve(results);
+      }
+    );
+  });
+
+  const sliderPiecesResult = await getSliderPiecesPromise;
+  console.log(sliderPiecesResult, "sliderPiecesResult");
+  return sliderPiecesResult;
+
+  // const sliderPieces = sliderPiecesResult.map((piece) =>  piece.slider_piece_number);
+  // return sliderPieces
+}
+
+const ROWS = 4;
+const COLS = 4;
+const HOLE = 15;
