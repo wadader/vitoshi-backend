@@ -722,7 +722,7 @@ const abandonPairsGame = async (_userAddress: string, _contestant: number) => {
   if (isPairsRunning) {
     const abandonGamePromise = new Promise<void>(function (resolve, reject) {
       const abandoneGameQuery =
-        "UPDATE pairs SET isPairsRunning = false, endTime = NULL, playTime = NULL,timesClicked = NULL WHERE userAddress = ? AND contestant=?";
+        "UPDATE pairs SET isPairsRunning = 0, endTime = NULL, playTime = NULL,timesClicked = NULL WHERE userAddress = ? AND contestant=?";
 
       connection.query(
         abandoneGameQuery,
