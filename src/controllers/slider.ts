@@ -41,18 +41,31 @@ export const handleTileClick = async (
 
     if (!isSliderRunning) return;
 
-    await moveTile(userAddress, contestant, tileIndex, userSliderGameId);
-    const sliderGrid = await getSliderZonesGrid(userSliderGameId);
+    await handleMoveTile(userAddress, contestant, tileIndex, userSliderGameId);
+    const sliderZonesGrid = await getSliderZonesGrid(userSliderGameId);
+    const isSliderSolved = isSolved(sliderZonesGrid);
+    let playTime;
+    if (isSliderSolved) {
+      const gameCompletedObj = await completeSliderThenGetPlayTime(
+        userAddress,
+        contestant,
+        ""
+      );
+      if (gameCompletedObj.gameCompleted) {
+        playTime = gameCompletedObj.playTime;
+      }
+    }
     const timesClicked = await getSliderTimesClickedForRunningGames(
       userAddress,
       contestant
     );
-    console.log(sliderGrid, "sliderGrid");
     res.status(200).json({
       tileIndex,
       timesClicked: timesClicked?.times_clicked,
       isSliderGameComplete: false,
-      updatedSliderGrid: sliderGrid,
+      isSliderSolved,
+      playTime,
+      updatedSliderGrid: sliderZonesGrid,
     });
   } catch (e) {
     console.log(e, "error getting clicked card");
@@ -205,14 +218,11 @@ const populateSliderGrid = async (slider_game_id: number) => {
   }
 };
 
-
-
 // This function gets sliderPieces Arr from db,etc. for the game_id input and produces an arr where the index maps to it's position on the grid, and the value is the piece-value/piece number.
 const getSliderZonesGrid = async (slider_game_id: number) => {
-
   const sliderPiecesArr = await getSliderPieces(slider_game_id);
 
-  const sliderZonesGrid:number[] = Array(16);
+  const sliderZonesGrid: number[] = Array(16);
   for (let i = 0; i < 16; i++) {
     sliderZonesGrid[sliderPiecesArr[i].slider_zone_number] =
       sliderPiecesArr[i].slider_piece_number;
@@ -312,7 +322,7 @@ const createSliderTableIfNotExists = async () => {
   });
 };
 
-async function moveTile(
+async function handleMoveTile(
   _userAddress: string,
   _contestant: number,
   tileIndex: number,
@@ -322,9 +332,17 @@ async function moveTile(
 
   if (!isSliderRunning) return;
 
+  moveTile(_userAddress, _contestant, tileIndex, slider_game_id);
+}
+
+async function moveTile(
+  _userAddress: string,
+  _contestant: number,
+  tileIndex: number,
+  slider_game_id: number
+) {
   await incrementSliderTimesClicked(_userAddress, _contestant);
   await swap(tileIndex, slider_game_id);
-  getSliderPieces;
 }
 
 const incrementSliderTimesClicked = async (
@@ -335,8 +353,13 @@ const incrementSliderTimesClicked = async (
     resolve,
     reject
   ) {
-    let incrementSliderTimesClickedQuery =
-      "UPDATE slider SET times_clicked = times_clicked + 1 WHERE user_address = ? AND contestant=?";
+    let incrementSliderTimesClickedQuery = `
+      UPDATE
+        slider
+      SET
+        times_clicked = times_clicked + 1
+      WHERE
+        user_address = ? AND contestant=?`;
 
     connection.query(
       incrementSliderTimesClickedQuery,
@@ -414,18 +437,14 @@ function shuffle(array: number[]) {
 
 async function swap(tileIndex: number, slider_game_id: number) {
   const sliderPieces = await getSliderPieces(slider_game_id);
-  console.log(sliderPieces, "sliderPieces");
+
   const holePiece = sliderPieces.find(
     (piece_info) => piece_info.slider_piece_number === HOLE
   );
-  console.log(holePiece, "holePiece");
+
   const holeIndex = holePiece?.slider_zone_number;
-  console.log(tileIndex, "tileIndex");
-  console.log(holeIndex, "holeIndex");
 
   if (holeIndex) {
-    console.log(canSwap(tileIndex, holeIndex), "canSwap");
-
     if (canSwap(tileIndex, holeIndex)) {
       const zonePosArr = await getSliderZonesGrid(slider_game_id);
 
@@ -523,9 +542,62 @@ async function getSliderPieces(slider_game_id: number) {
 
   const sliderPiecesResult = await getSliderPiecesPromise;
   return sliderPiecesResult;
-
-
 }
+
+const completeSliderThenGetPlayTime = async (
+  _userAddress: string,
+  _contestant: number,
+  _userClickIdentifier: string
+) => {
+  try {
+    const getSliderGameStartTimePromise = new Promise<[{ start_time: number }]>(
+      function (resolve, reject) {
+        const getStartTimeQuery =
+          "SELECT start_time FROM slider WHERE user_address = ? AND contestant=?";
+
+        connection.query(
+          getStartTimeQuery,
+          [_userAddress, _contestant],
+          function (error, results) {
+            if (error) reject(error);
+            if (results) resolve(results);
+          }
+        );
+      }
+    );
+
+    const startTimeResponse = await getSliderGameStartTimePromise;
+
+    const startTime = startTimeResponse[0].start_time;
+
+    const endTime = Date.now();
+    const playTime = endTime - startTime;
+
+    const completeSliderGamePromise = new Promise<void>(function (
+      resolve,
+      reject
+    ) {
+      const completeGameQuery =
+        "UPDATE slider SET is_slider_running = 0, end_time = ?, play_time =? WHERE user_address = ? AND contestant=?";
+
+      connection.query(
+        completeGameQuery,
+        [endTime, playTime, _userAddress, _contestant],
+        function (error, results, fields) {
+          if (error) reject(error);
+          resolve(results);
+        }
+      );
+    });
+
+    await completeSliderGamePromise;
+    // isUserClickProcessingMap.delete(_userClickIdentifier);
+    return { gameCompleted: true, playTime };
+  } catch (e) {
+    console.error(e, "error ending slider");
+    return { gameCompleted: false };
+  }
+};
 
 const ROWS = 4;
 const COLS = 4;
