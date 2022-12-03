@@ -42,7 +42,7 @@ const dbConnection = connection;
 
 export const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
-  console.log("Tetris Backend");
+  console.log("Slider Backend");
 });
 
 export const io = new Server(server, {
