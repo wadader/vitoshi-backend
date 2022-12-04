@@ -35,7 +35,7 @@ const startTetris = async (
       setUserTetrisTimeOutTimers(
         20,
         7,
-        60000,
+        Number(TETRIS_GAMETIME_SECONDS),
         userAddress,
         contestant,
         socket,
@@ -458,7 +458,7 @@ const completeTetrisGameThenGetPlayTime = async (
 const setUserTetrisTimeOutTimers = async (
   timeoutGeneratedAfterXSeconds: number,
   timeoutDroppedAfterYSeconds: number,
-  gameTotalTimeInSeconds: number,
+  gameTotalTimeInMs: number,
   _userAddress: string,
   _contestant: number,
   socket: Socket,
@@ -484,7 +484,7 @@ const setUserTetrisTimeOutTimers = async (
   const totalTetrisTimer = setTimeout(() => {
     console.log(_userAddress, _contestant, "Tetris 5 minutes Up - Completing");
     endTetris(startTetrisPayload, socket);
-  }, gameTotalTimeInSeconds);
+  }, gameTotalTimeInMs);
 
   const userClickIdentifier = `${_userAddress}-${_contestant}`;
 
@@ -609,3 +609,5 @@ const clearTimers = (_userClickIdentifier: string) => {
 const puzzlePieceGeneratedTimerMap = new Map<string, NodeJS.Timeout>();
 const puzzlePieceDroppedTimerMap = new Map<string, NodeJS.Timeout>();
 const tetrisTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
+
+const TETRIS_GAMETIME_SECONDS = process.env.TETRIS_GAMETIME_SECONDS;
