@@ -290,13 +290,13 @@ const getSliderTimesClickedForRunningGames = async (
 };
 
 const populateSliderGrid = async (slider_game_id: number) => {
-  const generatedSliderArr = generateSliderGrid();
+  const generatedSliderPiecesArr = generateSliderGrid();
   let sliderGameGridValsArr: [number, number, number][] = [];
 
-  for (let i = 0; i < generatedSliderArr.length; i++) {
+  for (let i = 0; i < generatedSliderPiecesArr.length; i++) {
     const sliderGameGridItem: [number, number, number] = [
       i,
-      generatedSliderArr[i],
+      generatedSliderPiecesArr[i],
       slider_game_id,
     ];
     sliderGameGridValsArr[i] = sliderGameGridItem;
@@ -307,7 +307,7 @@ const populateSliderGrid = async (slider_game_id: number) => {
     reject
   ) {
     const populateSliderGridQuery =
-      "INSERT INTO slider_grid (slider_piece_number, slider_zone_number, slider_game_id) VALUES ?";
+      "INSERT INTO slider_grid (slider_zone_number,slider_piece_number, slider_game_id) VALUES ?";
 
     connection.query(
       populateSliderGridQuery,
@@ -320,7 +320,7 @@ const populateSliderGrid = async (slider_game_id: number) => {
           if (result) {
             const gridZonesArr: number[] = Array(16);
             for (let i = 0; i < 16; i++) {
-              gridZonesArr[generatedSliderArr[i]] = i;
+              gridZonesArr[i] = generatedSliderPiecesArr[i];
             }
             resolve(gridZonesArr);
           }
@@ -755,4 +755,3 @@ const COLS = 4;
 const HOLE = 15;
 
 const SLIDER_GAME_TIME_SECONDS = process.env.SLIDER_GAMETIME_SECONDS;
-  
