@@ -16,7 +16,7 @@ import { sliderRouter } from "./routes/slider_routes";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
-const PORT = 60003;
+const PORT = process.env.BACKEND_PORT;
 
 const app = express();
 
@@ -47,8 +47,8 @@ export const server = app.listen(PORT, () => {
 
 export const io = new Server(server, {
   cors: {
-    // origin: "https://vitoshisgames.co.uk",
-    origin: "*",
+    origin: "https://vitoshisgames.co.uk",
+    // origin: "*",
   },
 });
 
@@ -59,6 +59,7 @@ interface extendedSocket extends Socket {
 
 //Tetris decrypt value from front-end
 const tetrisCrypto = new SimpleCrypto(process.env.TETRIS_KEY);
+
 // socket authentication middleware
 io.use(async (socket: extendedSocket, next) => {
   try {
