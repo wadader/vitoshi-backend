@@ -10,9 +10,24 @@ export const startSlider = async (
     const contestant = req.body.contestant;
     const userAddress = req.body.userAddress;
 
+    const sliderScoreForContestant = await getSliderScoreForContestant(
+      contestant
+    );
+    if (sliderScoreForContestant !== undefined) {
+      res
+        .status(400)
+        .json({ status: false, message: "contestant already played slider" });
+      return;
+    }
+
     const { sliderGameId, sliderGrid } =
       await createSliderGameThenGetGameDetails(userAddress, contestant);
     if (sliderGameId !== undefined && sliderGameId !== null) {
+      setUserSliderTimeOutTimers(
+        Number(SLIDER_GAME_TIME_SECONDS),
+        userAddress,
+        contestant
+      );
       res.status(200).json({
         status: true,
         createdSliderGameId: sliderGameId,
@@ -39,34 +54,47 @@ export const handleTileClick = async (
 
     const isSliderRunning = await getIsSliderRunning(userAddress, contestant);
 
-    if (!isSliderRunning) return;
-
-    await handleMoveTile(userAddress, contestant, tileIndex, userSliderGameId);
-    const sliderZonesGrid = await getSliderZonesGrid(userSliderGameId);
-    const isSliderSolved = isSolved(sliderZonesGrid);
-    let playTime;
-    if (isSliderSolved) {
-      const gameCompletedObj = await completeSliderThenGetPlayTime(
-        userAddress,
-        contestant,
-        ""
-      );
-      if (gameCompletedObj.gameCompleted) {
-        playTime = gameCompletedObj.playTime;
-      }
+    if (!isSliderRunning) {
+      res
+        .status(400)
+        .json({ status: "false", message: "slider game not running" });
+      return;
     }
-    const timesClicked = await getSliderTimesClickedForRunningGames(
+
+    const { isSwapSuccessful, cannotSwap } = await moveTile(
       userAddress,
-      contestant
-    );
-    res.status(200).json({
+      contestant,
       tileIndex,
-      timesClicked: timesClicked?.times_clicked,
-      isSliderGameComplete: false,
-      isSliderSolved,
-      playTime,
-      updatedSliderGrid: sliderZonesGrid,
-    });
+      userSliderGameId
+    );
+    if (isSwapSuccessful) {
+      const sliderZonesGrid = await getSliderZonesGrid(userSliderGameId);
+      const isSliderSolved = isSolved(sliderZonesGrid);
+      let playTime;
+      if (isSliderSolved) {
+        const gameCompletedObj = await completeSliderThenGetPlayTime(
+          userAddress,
+          contestant
+        );
+        if (gameCompletedObj.gameCompleted) {
+          playTime = gameCompletedObj.playTime;
+        }
+      }
+      const timesClicked = await getSliderTimesClickedForRunningGames(
+        userAddress,
+        contestant
+      );
+      res.status(200).json({
+        tileIndex,
+        timesClicked: timesClicked?.times_clicked,
+        isSliderGameComplete: false,
+        isSliderSolved,
+        playTime,
+        updatedSliderGrid: sliderZonesGrid,
+      });
+    } else {
+      res.status(400).json({ isSwapSuccessful, cannotSwap });
+    }
   } catch (e) {
     console.log(e, "error getting clicked card");
     res.status(500).json({ error: e });
@@ -96,6 +124,66 @@ export const getSliderScoreEndpoint = async (
   } catch (e) {
     console.log(e, "error");
     res.status(500).json({});
+  }
+};
+
+export const abandonGameEndpoint = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const userAddress = req.body.userAddress;
+    const contestant = req.body.contestant;
+
+    if (userAddress && contestant !== undefined && contestant !== null) {
+      console.log("attempting slider abandon game");
+      const abandonGameSuccess = await abandonSliderGame(
+        userAddress,
+        contestant
+      );
+      if (abandonGameSuccess)
+        res.status(200).json({ statuss: true, message: "pairs abandoned" });
+      else
+        res
+          .status(400)
+          .json({ status: false, message: "could not abandon pairs" });
+    } else {
+      res.status(400).json({ status: "false", message: "game info incorrect" });
+      return;
+    }
+  } catch (e) {
+    console.log(e, "error");
+    res.status(500).json({});
+  }
+};
+
+const abandonSliderGame = async (_userAddress: string, _contestant: number) => {
+  const isSliderRunning = await getIsSliderRunning(_userAddress, _contestant);
+
+  if (isSliderRunning) {
+    const abandonGamePromise = new Promise<void>(function (resolve, reject) {
+      const abandonSliderGameQuery = `UPDATE 
+          slider
+        SET
+          is_slider_running = 0, end_time = NULL, play_time = NULL,times_clicked = NULL
+        WHERE
+          user_address = ? AND contestant=? AND is_slider_running = 1`;
+
+      connection.query(
+        abandonSliderGameQuery,
+        [_userAddress, _contestant],
+        function (error, results, fields) {
+          if (error) reject(error);
+          resolve(results);
+        }
+      );
+    });
+
+    await abandonGamePromise;
+    return true;
+  } else {
+    return false;
   }
 };
 
@@ -130,6 +218,38 @@ const getSliderGameScoreForCompletedGames = async (
   });
 
   const sliderGameScore = await getSliderGameScorePromise;
+  if (sliderGameScore.length) return sliderGameScore[0];
+  else return;
+};
+
+const getSliderScoreForContestant = async (_contestant: number) => {
+  const getSliderScorePromise = new Promise<
+    [{ times_clicked: number; play_time: number }]
+  >(function (resolve, reject) {
+    const getSliderGameScoreQuery = `
+      SELECT 
+        times_clicked, play_time
+      FROM
+        slider
+      WHERE
+        contestant = ?`;
+
+    connection.query(
+      getSliderGameScoreQuery,
+      [_contestant],
+      function (err, result) {
+        if (err) {
+          console.log(err, "getSliderScoreForContestant err");
+          reject(err);
+        }
+        if (result) {
+          resolve(result);
+        }
+      }
+    );
+  });
+
+  const sliderGameScore = await getSliderScorePromise;
   if (sliderGameScore.length) return sliderGameScore[0];
   else return;
 };
@@ -292,10 +412,11 @@ const createSliderGridTableIfNotExists = async () => {
 
     connection.query(createSliderGridTableQuery, function (err, result) {
       if (err) {
-        console.log(err, "error creating slider_grid table");
+        console.error(err, "error creating slider_grid table");
         reject(err);
       }
       if (result) {
+        console.log(result, "created slider_grid_table");
         resolve(result);
       }
     });
@@ -303,7 +424,7 @@ const createSliderGridTableIfNotExists = async () => {
   await createSliderGridTablePromise;
 };
 
-const createSliderTableIfNotExists = async () => {
+const createSliderTableIfNotExists = () => {
   const createSliderTableQuery = `CREATE TABLE IF NOT EXISTS slider (
       slider_game_id INT AUTO_INCREMENT PRIMARY KEY, 
       user_address VARCHAR(255) NOT NULL, 
@@ -317,23 +438,11 @@ const createSliderTableIfNotExists = async () => {
 
   connection.query(createSliderTableQuery, function (err, result) {
     if (err) {
-      console.log(err, "error creating slider table");
+      console.error(err, "error creating slider table");
     }
+    if (result) console.log(result, "slider table created");
   });
 };
-
-async function handleMoveTile(
-  _userAddress: string,
-  _contestant: number,
-  tileIndex: number,
-  slider_game_id: number
-) {
-  const isSliderRunning = await getIsSliderRunning(_userAddress, _contestant);
-
-  if (!isSliderRunning) return;
-
-  moveTile(_userAddress, _contestant, tileIndex, slider_game_id);
-}
 
 async function moveTile(
   _userAddress: string,
@@ -341,8 +450,13 @@ async function moveTile(
   tileIndex: number,
   slider_game_id: number
 ) {
-  await incrementSliderTimesClicked(_userAddress, _contestant);
-  await swap(tileIndex, slider_game_id);
+  const { isSwapSuccessful, cannotSwap } = await swap(
+    tileIndex,
+    slider_game_id
+  );
+  if (isSwapSuccessful)
+    await incrementSliderTimesClicked(_userAddress, _contestant);
+  return { isSwapSuccessful, cannotSwap };
 }
 
 const incrementSliderTimesClicked = async (
@@ -444,7 +558,7 @@ async function swap(tileIndex: number, slider_game_id: number) {
 
   const holeIndex = holePiece?.slider_zone_number;
 
-  if (holeIndex) {
+  if (holeIndex !== undefined) {
     if (canSwap(tileIndex, holeIndex)) {
       const zonePosArr = await getSliderZonesGrid(slider_game_id);
 
@@ -469,7 +583,12 @@ async function swap(tileIndex: number, slider_game_id: number) {
           }
         );
       });
+      return { isSwapSuccessful: true };
+    } else {
+      return { isSwapSuccessful: false, cannotSwap: true };
     }
+  } else {
+    throw "error finding hole";
   }
 }
 
@@ -491,11 +610,6 @@ function getMatrixPosition(index: number) {
     row: Math.floor(index / COLS),
     col: index % COLS,
   };
-}
-
-function getIsSolved(numbers: number[]) {
-  const solved = isSolved(numbers);
-  return solved;
 }
 
 function isSolved(numbers: number[]) {
@@ -546,8 +660,7 @@ async function getSliderPieces(slider_game_id: number) {
 
 const completeSliderThenGetPlayTime = async (
   _userAddress: string,
-  _contestant: number,
-  _userClickIdentifier: string
+  _contestant: number
 ) => {
   try {
     const getSliderGameStartTimePromise = new Promise<[{ start_time: number }]>(
@@ -590,8 +703,9 @@ const completeSliderThenGetPlayTime = async (
       );
     });
 
+    const userClickIdentifier = `${_userAddress}-${_contestant}`;
     await completeSliderGamePromise;
-    // isUserClickProcessingMap.delete(_userClickIdentifier);
+    clearTimers(userClickIdentifier);
     return { gameCompleted: true, playTime };
   } catch (e) {
     console.error(e, "error ending slider");
@@ -599,6 +713,46 @@ const completeSliderThenGetPlayTime = async (
   }
 };
 
+const setUserSliderTimeOutTimers = async (
+  gameTotalTimeInSeconds: number,
+  _userAddress: string,
+  _contestant: number
+) => {
+  console.log(
+    "Will Abandone Slider After GameTime of " + SLIDER_GAME_TIME_SECONDS
+  );
+  const gameTotalTime = gameTotalTimeInSeconds * 1000;
+
+  const totalTetrisTimer = setTimeout(() => {
+    console.log(_userAddress, _contestant, "Slider Time Up - Completing");
+    abandonSliderGame(_userAddress, _contestant);
+  }, gameTotalTime);
+
+  const userClickIdentifier = `${_userAddress}-${_contestant}`;
+
+  sliderTotalGameTimerMap.set(userClickIdentifier, totalTetrisTimer);
+};
+
+const clearTimers = (_userClickIdentifier: string) => {
+  const sliderTotalGameTimer = getUserTimers(_userClickIdentifier);
+
+  clearTimeout(sliderTotalGameTimer);
+
+  sliderTotalGameTimerMap.delete(_userClickIdentifier);
+};
+
+const getUserTimers = (_userClickIdentifier: string) => {
+  const sliderTotalGameTimer =
+    sliderTotalGameTimerMap.get(_userClickIdentifier);
+
+  return sliderTotalGameTimer;
+};
+
+const sliderTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
+
 const ROWS = 4;
 const COLS = 4;
 const HOLE = 15;
+
+const SLIDER_GAME_TIME_SECONDS = process.env.SLIDER_GAMETIME_SECONDS;
+  
