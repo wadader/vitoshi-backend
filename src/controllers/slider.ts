@@ -127,7 +127,7 @@ export const getSliderScoreEndpoint = async (
   }
 };
 
-export const abandonGameEndpoint = async (
+export const abandonSliderGameEndpoint = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -143,11 +143,11 @@ export const abandonGameEndpoint = async (
         contestant
       );
       if (abandonGameSuccess)
-        res.status(200).json({ statuss: true, message: "pairs abandoned" });
+        res.status(200).json({ statuss: true, message: "slider abandoned" });
       else
         res
           .status(400)
-          .json({ status: false, message: "could not abandon pairs" });
+          .json({ status: false, message: "could not abandon slider" });
     } else {
       res.status(400).json({ status: "false", message: "game info incorrect" });
       return;
