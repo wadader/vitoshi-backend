@@ -13,6 +13,7 @@ import {
 } from "./controllers/tetris";
 import { ErrorI } from "./middleware/authentication/types";
 import { sliderRouter } from "./routes/slider_routes";
+import { skippingStonesRouter } from "./routes/skippingStones_routes";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -32,6 +33,7 @@ app.use(cors());
 app.use("/api/pairs", pairsRouter);
 app.use("/api/tetris", tetrisRouter);
 app.use("/api/slider", sliderRouter);
+app.use("/api/skippingStones", skippingStonesRouter);
 
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");
@@ -42,13 +44,13 @@ const dbConnection = connection;
 
 export const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
-  console.log("Slider Backend");
+  console.log("Skipping Stones Backend");
 });
 
 export const io = new Server(server, {
   cors: {
-    origin: "https://vitoshisgames.co.uk",
-    // origin: "*",
+    // origin: "https://vitoshisgames.co.uk",
+    origin: "*",
   },
 });
 
