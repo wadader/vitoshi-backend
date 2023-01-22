@@ -160,7 +160,7 @@ export const handleClickZone = async (
 
 export const getPairsScoreEndpoint = async (
   req: Request,
-  res: Response,
+  res: Response,  
   next: NextFunction
 ) => {
   try {
@@ -214,12 +214,13 @@ const getPairsGameScore = async (_contestant: number) => {
   const getPairsGameScorePromise = new Promise<
     [{ timesClicked: number; playTime: number }]
   >(function (resolve, reject) {
-    const getPairsGameScoreQuery = `SELECT
-        timesClicked, playTime
-      FROM
-        pairs
-      WHERE
-        contestant = ?`;
+    const getPairsGameScoreQuery = `
+    SELECT
+      timesClicked, playTime
+    FROM
+      pairs
+    WHERE
+      contestant = ?`;
 
     connection.query(
       getPairsGameScoreQuery,
