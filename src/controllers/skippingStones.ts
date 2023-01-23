@@ -232,22 +232,21 @@ async function makeGuess(
       //Ace
       await incrementScore(userAddress, contestant);
       isGuessSuccess = true;
-    }
-
-    if (guess == "higher") {
-      if (prevCard <= newCard) {
+    } else {
+      if (guess == "higher") {
+        if (prevCard <= newCard) {
+          await incrementScore(userAddress, contestant);
+          isGuessSuccess = true;
+        } else {
+          isGuessSuccess = false;
+        }
+      } else if (prevCard >= newCard) {
         await incrementScore(userAddress, contestant);
         isGuessSuccess = true;
       } else {
         isGuessSuccess = false;
       }
-    } else if (prevCard >= newCard) {
-      await incrementScore(userAddress, contestant);
-      isGuessSuccess = true;
-    } else {
-      isGuessSuccess = false;
     }
-
     const makeGuessResults = {
       updatedShownCards,
       isGuessSuccess,
