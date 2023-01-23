@@ -308,20 +308,9 @@ async function getDidUserPassGame(gameId: number) {
   //returns: -1 not done, 0 loss, 1 win
 
   const score = await getScoreByGameId(gameId);
-  if (score >= 4) {
-    // let sql = `
-    //     update user set did_pass=true where  user_address='${id}'`;
-    // connecti.query(sql, [true], (error, results, fields) => {
-    //   console.log(error, results);
-    // });
-
+  if (score === 5) {
     return true;
   } else {
-    // let sql = `
-    // update user set did_pass=false where  user_address='${id}'`;
-    // connecti.query(sql, [true], (error, results, fields) => {
-    //   console.log(error, results);
-    // });
     return false;
   }
 }
