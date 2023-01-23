@@ -148,29 +148,26 @@ export const getSkippingStonesScoreEndpoint = async (
       );
 
       const score = skippingStonesScore;
-      console.log(skippingStonesScore, "skippingStonesScore");
       res.status(200).json({ score });
     }
   } catch (e) {
-    console.log(e, "error");
+    console.error(e, "error");
     res.status(500).json({});
   }
 };
 
 function getScoreByUserAndContestant(userAddress: string, contestant: number) {
-  const getScorePromise = new Promise<number | undefined>(function (
-    resolve,
-    reject
-  ) {
+  const getScorePromise = new Promise<
+    { score: number; did_pass: number } | undefined
+  >(function (resolve, reject) {
     const getScoreQuery = `
   SELECT
-    score
+    score,did_pass
   FROM
     skipping_stones
   WHERE
   user_address = ? AND contestant = ?
-    `;
-
+  `;
     connection.query(
       getScoreQuery,
       [userAddress, contestant],
@@ -179,8 +176,7 @@ function getScoreByUserAndContestant(userAddress: string, contestant: number) {
           reject(err);
         }
         if (result.length) {
-          console.log(result, "score result");
-          resolve(result[0].score);
+          resolve({ score: result[0].score, did_pass: result[0].did_pass });
         } else resolve(undefined);
       }
     );
@@ -192,7 +188,7 @@ function getScoreByGameId(gameId: number) {
   const getScorePromise = new Promise<number>(function (resolve, reject) {
     const getScoreQuery = `
   SELECT
-    score
+    score, did_pass
   FROM
     skipping_stones
   WHERE
@@ -204,7 +200,6 @@ function getScoreByGameId(gameId: number) {
         reject(err);
       }
       if (result) {
-        console.log(result, "score result");
         resolve(result[0].score);
       }
     });
@@ -297,17 +292,15 @@ async function markGameFailed(gameId: number) {
   skipping_stones_game_id = ?`;
 
   connection.query(gameSuccessQuery, [gameId], (error, results, fields) => {
-    if (results) console.log(results, "markGameFailedMarked");
     if (error) throw error;
   });
 }
 
 async function markGameAsSuccess(gameId: number) {
   const gameSuccessQuery = `
-          update skipping_stones SET did_pass=true WHERE skipping_stones_game_id ?`;
+          update skipping_stones SET did_pass = true WHERE skipping_stones_game_id = ?`;
 
   connection.query(gameSuccessQuery, [gameId], (error, results, fields) => {
-    if (results) console.log(results, "gameSuccessMarked");
     if (error) throw error;
   });
 }
@@ -316,7 +309,6 @@ async function getDidUserPassGame(gameId: number) {
   //returns: -1 not done, 0 loss, 1 win
 
   const score = await getScoreByGameId(gameId);
-  console.log(score, "score");
   if (score >= 4) {
     // let sql = `
     //     update user set did_pass=true where  user_address='${id}'`;
@@ -342,6 +334,7 @@ async function getIsGameDone(shownCards: { card_number: number }[]) {
     return false;
   }
 }
+
 export async function startSkippingStones(
   req: Request,
   res: Response,
@@ -376,9 +369,8 @@ export async function startSkippingStones(
           return;
         } else {
           if (result) {
-            const areNoGamesByUser = !result.length;
-            // if (areNoGamesByUser) {
-            if (true) {
+            const areNoGamesByUserContestant = !result.length;
+            if (areNoGamesByUserContestant) {
               const newSkippingStoneGameObj = {
                 user_address: userAddress,
                 contestant: contestant,
@@ -425,6 +417,13 @@ export async function guess(req: Request, res: Response, next: NextFunction) {
     const contestant: number = req.body.contestant;
     const userAddress: string = req.body.userAddress;
     const gameId: number = req.body.gameId;
+
+    const isNotRunning = !(await getIsRunning(gameId));
+
+    if (isNotRunning) {
+      res.status(400).json({ message: "game not running" });
+      return;
+    }
 
     const userDetails = {
       contestant,
@@ -480,11 +479,10 @@ const endSkippingStones = async (gameId: number) => {
   const endSkippingQuery = `UPDATE skipping_stones SET is_skipping_stones_running = false WHERE skipping_stones_game_id = ${gameId}`;
   connection.query(endSkippingQuery, (error, results) => {
     if (error) {
-      console.log(error);
+      console.error(error);
     } else {
     }
   });
-  connection.end();
 };
 
 export async function getAllDidPass(
@@ -494,8 +492,6 @@ export async function getAllDidPass(
 ) {
   try {
     const allDidPassRecords = await getAllDidPassRecordsPromise();
-
-    console.log(allDidPassRecords, "allDidPassRecords");
 
     res.json({ allDidPassRecords });
   } catch (e) {
@@ -554,4 +550,33 @@ interface guessResponseObjectI {
   lastCard: { card_number: number };
   isGameDone: boolean;
   didUserPass?: boolean;
+}
+
+async function getIsRunning(gameId: number) {
+  const isRunning = await getIsSkippingStonesRunningPromise(gameId);
+  return isRunning;
+}
+
+function getIsSkippingStonesRunningPromise(gameId: number) {
+  const getIsRunningPromise = new Promise<boolean>(function (resolve, reject) {
+    const getIsRunningQuery = `
+  SELECT
+    is_skipping_stones_running
+  FROM
+    skipping_stones
+  WHERE
+    skipping_stones_game_id = ?
+    `;
+
+    connection.query(getIsRunningQuery, [gameId], function (err, result) {
+      if (err) {
+        reject(err);
+        console.error(err, "getIsSkippingStonesRunningPromise-err");
+      }
+      if (result) {
+        resolve(result[0].is_skipping_stones_running);
+      }
+    });
+  });
+  return getIsRunningPromise;
 }
