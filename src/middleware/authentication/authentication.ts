@@ -16,7 +16,6 @@ export const verifyUser = async (
     if (Array.isArray(userKey)) userKey = userKey[0];
 
     doesUserKeyMatch(userAddress, userKey).then((doesUserKeyMatchResponse) => {
-      console.log(doesUserKeyMatchResponse, "doesUserKeyMatchResponse");
       if (doesUserKeyMatchResponse) {
         if (!req.body.userAddress) req.body.userAddress = userAddress;
         if (
