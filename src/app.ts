@@ -49,8 +49,7 @@ export const server = app.listen(PORT, () => {
 
 export const io = new Server(server, {
   cors: {
-    // origin: "https://vitoshisgames.co.uk",
-    origin: "*",
+    origin: ["https://vitoshisgames.com", "https://vitoshisgames.co.uk"],
   },
 });
 
