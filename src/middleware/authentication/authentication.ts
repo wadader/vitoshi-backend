@@ -17,7 +17,13 @@ export const verifyUser = async (
 
     doesUserKeyMatch(userAddress, userKey).then((doesUserKeyMatchResponse) => {
       if (doesUserKeyMatchResponse) {
-        if (!req.body.userAddress) req.body.userAddress = userAddress;
+        if (!req.body.userAddress) {
+          req.body.userAddress = userAddress;
+        } else {
+          if (req.body.userAddress !== userAddress) {
+            throw "user addresses don't match";
+          }
+        }
         if (
           !req.body.contestant &&
           req.headers.contestant !== undefined &&

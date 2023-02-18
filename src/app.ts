@@ -14,6 +14,7 @@ import {
 import { ErrorI } from "./middleware/authentication/types";
 import { sliderRouter } from "./routes/slider_routes";
 import { skippingStonesRouter } from "./routes/skippingStones_routes";
+import { wheresVitoshiRouter } from "./routes/wheresVitoshi_route";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -28,12 +29,18 @@ app.get("/", (req: Request, res: Response) => {
 });
 
 app.use(express.json());
+let corsOptions = {
+  origin: "https://vitoshisgames.co.uk",
+};
+
+// app.use(cors(corsOptions));
 app.use(cors());
 
 app.use("/api/pairs", pairsRouter);
 app.use("/api/tetris", tetrisRouter);
 app.use("/api/slider", sliderRouter);
 app.use("/api/skippingStones", skippingStonesRouter);
+app.use("/api/wheresVitoshi", wheresVitoshiRouter);
 
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");
@@ -44,13 +51,14 @@ const dbConnection = connection;
 
 export const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
-  console.log("Skipping Stones Backend");
+  console.log("Where's Vit Backend 9");
 });
 
 export const io = new Server(server, {
-  cors: {
-    origin: ["https://vitoshisgames.com", "https://vitoshisgames.co.uk"],
-  },
+  // cors: {
+  //   // origin: ["https://vitoshisgames.com"],,
+  //   // origin: "*",
+  // },
 });
 
 interface extendedSocket extends Socket {

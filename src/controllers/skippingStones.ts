@@ -462,6 +462,7 @@ export async function guess(req: Request, res: Response, next: NextFunction) {
     res.status(500).json({ error: "error guessing" });
   }
 }
+
 const endSkippingStones = async (gameId: number) => {
   // Update the column
   const endSkippingQuery = `UPDATE skipping_stones SET is_skipping_stones_running = false WHERE skipping_stones_game_id = ${gameId}`;

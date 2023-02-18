@@ -611,5 +611,3 @@ const puzzlePieceGeneratedTimerMap = new Map<string, NodeJS.Timeout>();
 const puzzlePieceDroppedTimerMap = new Map<string, NodeJS.Timeout>();
 const tetrisTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
 const TETRIS_GAMETIME_SECONDS = process.env.TETRIS_GAMETIME_SECONDS;
-
-console.log(TETRIS_GAMETIME_SECONDS, "TETRIS_GAMETIME_SECONDS");
