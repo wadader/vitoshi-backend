@@ -527,7 +527,7 @@ function generateSliderGrid() {
     sliderRandomGrid = shuffle(range);
   } while (
     isSolved(sliderRandomGrid) ||
-    !isSolvable(sliderRandomGrid, ROWS, COLS)
+    !is4x4PuzzleSolvable(sliderRandomGrid)
   );
   return sliderRandomGrid;
 }
@@ -622,16 +622,51 @@ function isSolved(numbers: number[]) {
 }
 
 // Checks if the puzzle can be solved.
-function isSolvable(numbers: number[], rows: number, cols: number) {
-  let product = 1;
-  for (let i = 1, l = rows * cols - 1; i <= l; i++) {
-    for (let j = i + 1, m = l + 1; j <= m; j++) {
-      product *= (numbers[i - 1] - numbers[j - 1]) / (i - j);
+function is4x4PuzzleSolvable(puzzle: number[]): boolean {
+  if (!isValidPuzzle(puzzle)) {
+    return false;
+  }
+
+  let inversions = 0;
+  const blankTileRow = getBlankTileRow(puzzle);
+  for (let i = 0; i < puzzle.length; i++) {
+    for (let j = i + 1; j < puzzle.length; j++) {
+      if (puzzle[i] && puzzle[j] && puzzle[i] > puzzle[j]) {
+        inversions += 1;
+      }
     }
   }
-  return Math.round(product) === 1;
+
+  if (blankTileRow % 2 === 1 && inversions % 2 === 0) {
+    inversions += 1;
+  }
+
+  return inversions % 2 === 0;
 }
 
+function isValidPuzzle(puzzle: number[]): boolean {
+  if (puzzle.length !== 16) {
+    return false;
+  }
+
+  const uniqueNumbers = new Set(puzzle);
+  if (uniqueNumbers.size !== 16) {
+    return false;
+  }
+
+  for (let i = 0; i < puzzle.length; i++) {
+    if (puzzle[i] < 1 || puzzle[i] > 15) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function getBlankTileRow(puzzle: number[]): number {
+  const blankTileIndex = puzzle.indexOf(0);
+  return 4 - Math.floor(blankTileIndex / 4);
+}
 async function getSliderPieces(slider_game_id: number) {
   let getSliderPiecesPromise = new Promise<
     { slider_piece_number: number; slider_zone_number: number }[]
@@ -750,8 +785,12 @@ const getUserTimers = (_userClickIdentifier: string) => {
 
 const sliderTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
 
-const ROWS = 4;
-const COLS = 4;
+const ROWS:rowsType = 4;
+const COLS:colsType = 4;
 const HOLE = 15;
 
 const SLIDER_GAME_TIME_SECONDS = process.env.SLIDER_GAMETIME_SECONDS;
+
+type rowsType = 4;
+
+type colsType = 4;
