@@ -51,7 +51,7 @@ const dbConnection = connection;
 
 export const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
-  console.log("Where's Vit Backend 9");
+  console.log("Where's Vit Backend 11");
 });
 
 export const io = new Server(server, {
@@ -128,11 +128,9 @@ io.use(async (socket: extendedSocket, next) => {
 export const userDisconnectTimerMap = new Map<string, NodeJS.Timeout>();
 
 const onConnection = (socket: Socket) => {
-  console.log(socket.handshake.auth, "socket.handshake");
   const user_address = socket.handshake.auth.userAddress;
   const contestant = socket.handshake.auth.contestant;
   const userClickIdentifier = `${user_address}-${contestant}`;
-  console.log(userClickIdentifier, "userClickIdentifier");
   const userDisconnectTimer = userDisconnectTimerMap.get(userClickIdentifier);
   if (userDisconnectTimer) {
     clearTimeout(userDisconnectTimer);

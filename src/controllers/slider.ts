@@ -7,11 +7,11 @@ export const startSlider = async (
   next: NextFunction
 ) => {
   try {
-    const contestant = req.body.contestant;
+    const contestant = Number(req.body.contestant);
     const userAddress = req.body.userAddress;
 
     const sliderScoreForContestant = await getSliderScoreForContestant(
-      contestant
+      Number(contestant)
     );
     if (sliderScoreForContestant !== undefined) {
       res
@@ -22,12 +22,14 @@ export const startSlider = async (
 
     const { sliderGameId, sliderGrid } =
       await createSliderGameThenGetGameDetails(userAddress, contestant);
+
     if (sliderGameId !== undefined && sliderGameId !== null) {
       setUserSliderTimeOutTimers(
         Number(SLIDER_GAME_TIME_SECONDS),
         userAddress,
         contestant
       );
+
       res.status(200).json({
         status: true,
         createdSliderGameId: sliderGameId,
@@ -35,7 +37,7 @@ export const startSlider = async (
       });
     } else throw "createdGameIdNullish";
   } catch (e) {
-    console.log(e, "error starting slider");
+    console.error(e, "error starting slider");
     res.status(500).json({ status: false, error: e });
   }
 };
@@ -96,7 +98,7 @@ export const handleTileClick = async (
       res.status(400).json({ isSwapSuccessful, cannotSwap });
     }
   } catch (e) {
-    console.log(e, "error getting clicked card");
+    console.error(e, "error getting clicked card");
     res.status(500).json({ error: e });
   }
 };
@@ -122,7 +124,7 @@ export const getSliderScoreEndpoint = async (
       res.status(200).json({ timesClicked, playTime });
     }
   } catch (e) {
-    console.log(e, "error");
+    console.error(e, "error");
     res.status(500).json({});
   }
 };
@@ -153,7 +155,7 @@ export const abandonSliderGameEndpoint = async (
       return;
     }
   } catch (e) {
-    console.log(e, "error");
+    console.error(e, "error");
     res.status(500).json({});
   }
 };
@@ -207,7 +209,7 @@ const getSliderGameScoreForCompletedGames = async (
       [_userAddress, _contestant],
       function (err, result) {
         if (err) {
-          console.log(err, "getSliderScore err");
+          console.error(err, "getSliderScore err");
           reject(err);
         }
         if (result) {
@@ -239,7 +241,7 @@ const getSliderScoreForContestant = async (_contestant: number) => {
       [_contestant],
       function (err, result) {
         if (err) {
-          console.log(err, "getSliderScoreForContestant err");
+          console.error(err, "getSliderScoreForContestant err");
           reject(err);
         }
         if (result) {
@@ -274,7 +276,7 @@ const getSliderTimesClickedForRunningGames = async (
       [_userAddress, _contestant],
       function (err, result) {
         if (err) {
-          console.log(err, "getSlidertimesClicked err");
+          console.error(err, "getSlidertimesClicked err");
           reject(err);
         }
         if (result) {
@@ -290,46 +292,46 @@ const getSliderTimesClickedForRunningGames = async (
 };
 
 const populateSliderGrid = async (slider_game_id: number) => {
-  const generatedSliderPiecesArr = generateSliderGrid();
-  let sliderGameGridValsArr: [number, number, number][] = [];
+  try {
+    const generatedSliderPiecesArr = generateSliderGrid();
+    let sliderGameGridValsArr: [number, number, number][] = [];
 
-  for (let i = 0; i < generatedSliderPiecesArr.length; i++) {
-    const sliderGameGridItem: [number, number, number] = [
-      i,
-      generatedSliderPiecesArr[i],
-      slider_game_id,
-    ];
-    sliderGameGridValsArr[i] = sliderGameGridItem;
-  }
+    for (let i = 0; i < generatedSliderPiecesArr.length; i++) {
+      const sliderGameGridItem: [number, number, number] = [
+        i,
+        generatedSliderPiecesArr[i],
+        slider_game_id,
+      ];
+      sliderGameGridValsArr[i] = sliderGameGridItem;
+    }
 
-  let populateSliderGridPromise = new Promise<number[]>(function (
-    resolve,
-    reject
-  ) {
-    const populateSliderGridQuery =
-      "INSERT INTO slider_grid (slider_zone_number,slider_piece_number, slider_game_id) VALUES ?";
+    let populateSliderGridPromise = new Promise<number[]>(function (
+      resolve,
+      reject
+    ) {
+      const populateSliderGridQuery =
+        "INSERT INTO slider_grid (slider_zone_number,slider_piece_number, slider_game_id) VALUES ?";
 
-    connection.query(
-      populateSliderGridQuery,
-      [sliderGameGridValsArr],
-      function (err, result) {
-        if (err) {
-          console.log(err, "error populating slider_grid");
-          reject(err);
-        } else {
-          if (result) {
-            const gridZonesArr: number[] = Array(16);
-            for (let i = 0; i < 16; i++) {
-              gridZonesArr[i] = generatedSliderPiecesArr[i];
+      connection.query(
+        populateSliderGridQuery,
+        [sliderGameGridValsArr],
+        function (err, result) {
+          if (err) {
+            console.error(err, "error populating slider_grid");
+            reject(err);
+          } else {
+            if (result) {
+              const gridZonesArr: number[] = Array(16);
+              for (let i = 0; i < 16; i++) {
+                gridZonesArr[i] = generatedSliderPiecesArr[i];
+              }
+              resolve(gridZonesArr);
             }
-            resolve(gridZonesArr);
           }
         }
-      }
-    );
-  });
+      );
+    });
 
-  try {
     const insertedSliderArr = await populateSliderGridPromise;
     return insertedSliderArr;
   } catch (e) {
@@ -371,29 +373,31 @@ const createSliderGameThenGetGameDetails = async (
   let getCreatedSliderGameIdPromise = new Promise<{
     sliderGrid: number[];
     sliderGameId: number;
-  }>(function (resolve, reject) {
+  }>(async function (resolve, reject) {
     connection.query(
       createSliderGameQuery,
       sliderGameValue,
-      function (error, results, fields) {
+      async function (error, results, fields) {
         if (error) return reject(error);
         if (results) {
           const createdSliderGameId = results.insertId;
-          populateSliderGrid(createdSliderGameId).then((sliderGridArr) => {
-            if (sliderGridArr === false) reject("error populating slider grid");
-            else {
-              resolve({
-                sliderGrid: sliderGridArr,
-                sliderGameId: results.insertId,
-              });
-            }
-          });
+          const sliderGridArr = await populateSliderGrid(createdSliderGameId);
+
+          // populateSliderGrid(createdSliderGameId).then((sliderGridArr) => {
+          if (sliderGridArr === false) reject("error populating slider grid");
+          else {
+            resolve({
+              sliderGrid: sliderGridArr,
+              sliderGameId: results.insertId,
+            });
+          }
         }
       }
     );
   });
 
   let createdSliderGameDetails = await getCreatedSliderGameIdPromise;
+
   return createdSliderGameDetails;
 };
 
@@ -416,7 +420,6 @@ const createSliderGridTableIfNotExists = async () => {
         reject(err);
       }
       if (result) {
-        console.log(result, "created slider_grid_table");
         resolve(result);
       }
     });
@@ -424,7 +427,7 @@ const createSliderGridTableIfNotExists = async () => {
   await createSliderGridTablePromise;
 };
 
-const createSliderTableIfNotExists = () => {
+const createSliderTableIfNotExists = async () => {
   const createSliderTableQuery = `CREATE TABLE IF NOT EXISTS slider (
       slider_game_id INT AUTO_INCREMENT PRIMARY KEY, 
       user_address VARCHAR(255) NOT NULL, 
@@ -439,8 +442,8 @@ const createSliderTableIfNotExists = () => {
   connection.query(createSliderTableQuery, function (err, result) {
     if (err) {
       console.error(err, "error creating slider table");
+      throw err;
     }
-    if (result) console.log(result, "slider table created");
   });
 };
 
@@ -522,13 +525,15 @@ const getIsSliderRunning = async (
 function generateSliderGrid() {
   const range = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
   let sliderRandomGrid: number[];
+  let isSolvedVar;
+  let isSolvableVar;
 
   do {
     sliderRandomGrid = shuffle(range);
-  } while (
-    isSolved(sliderRandomGrid) ||
-    !is4x4PuzzleSolvable(sliderRandomGrid)
-  );
+    isSolvedVar = isSolved(sliderRandomGrid);
+    isSolvableVar = is4x4PuzzleSolvable(sliderRandomGrid);
+  } while (isSolvedVar || !isSolvableVar);
+
   return sliderRandomGrid;
 }
 
@@ -623,7 +628,9 @@ function isSolved(numbers: number[]) {
 
 // Checks if the puzzle can be solved.
 function is4x4PuzzleSolvable(puzzle: number[]): boolean {
-  if (!isValidPuzzle(puzzle)) {
+  const isValidPuzzleVar = isValidPuzzle(puzzle);
+
+  if (!isValidPuzzleVar) {
     return false;
   }
 
@@ -655,7 +662,7 @@ function isValidPuzzle(puzzle: number[]): boolean {
   }
 
   for (let i = 0; i < puzzle.length; i++) {
-    if (puzzle[i] < 1 || puzzle[i] > 15) {
+    if (puzzle[i] < 0 || puzzle[i] > 15) {
       return false;
     }
   }
@@ -664,9 +671,10 @@ function isValidPuzzle(puzzle: number[]): boolean {
 }
 
 function getBlankTileRow(puzzle: number[]): number {
-  const blankTileIndex = puzzle.indexOf(0);
+  const blankTileIndex = puzzle.indexOf(HOLE);
   return 4 - Math.floor(blankTileIndex / 4);
 }
+
 async function getSliderPieces(slider_game_id: number) {
   let getSliderPiecesPromise = new Promise<
     { slider_piece_number: number; slider_zone_number: number }[]
@@ -753,13 +761,10 @@ const setUserSliderTimeOutTimers = async (
   _userAddress: string,
   _contestant: number
 ) => {
-  console.log(
-    "Will Abandone Slider After GameTime of " + SLIDER_GAME_TIME_SECONDS
-  );
+
   const gameTotalTime = gameTotalTimeInSeconds * 1000;
 
   const totalTetrisTimer = setTimeout(() => {
-    console.log(_userAddress, _contestant, "Slider Time Up - Completing");
     abandonSliderGame(_userAddress, _contestant);
   }, gameTotalTime);
 
@@ -785,8 +790,8 @@ const getUserTimers = (_userClickIdentifier: string) => {
 
 const sliderTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
 
-const ROWS:rowsType = 4;
-const COLS:colsType = 4;
+const ROWS: rowsType = 4;
+const COLS: colsType = 4;
 const HOLE = 15;
 
 const SLIDER_GAME_TIME_SECONDS = process.env.SLIDER_GAMETIME_SECONDS;
