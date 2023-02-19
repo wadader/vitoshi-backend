@@ -523,35 +523,32 @@ const getIsSliderRunning = async (
 };
 
 function generateSliderGrid() {
-  const range = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
-  let sliderRandomGrid: number[];
-  let isSolvedVar;
-  let isSolvableVar;
+  let sliderRandomGrid: number[] = generateRandom15Array();
+  let isSolvedVar: boolean = isSolved(sliderRandomGrid);
+  let isSolvableVar: boolean = isSolvable(sliderRandomGrid);
 
-  do {
-    sliderRandomGrid = shuffle(range);
+  while (isSolvedVar || !isSolvableVar) {
+    sliderRandomGrid = generateRandom15Array();
     isSolvedVar = isSolved(sliderRandomGrid);
-    isSolvableVar = is4x4PuzzleSolvable(sliderRandomGrid);
-  } while (isSolvedVar || !isSolvableVar);
+    isSolvableVar = isSolvable(sliderRandomGrid);
+  }
 
   return sliderRandomGrid;
 }
 
-function shuffle(array: number[]) {
-  let i = array.length,
-    j = 0,
-    temp;
+function generateRandom15Array(): number[] {
+  // Create an array of integers from 0 to 14
+  const arr = Array.from({ length: 15 }, (_, i) => i);
 
-  while (i--) {
-    j = Math.floor(Math.random() * (i + 1));
-
-    // swap randomly chosen element with current element
-    temp = array[i];
-    array[i] = array[j];
-    array[j] = temp;
+  // Shuffle the array using the Fisher-Yates shuffle algorithm
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
   }
 
-  return array;
+  arr.push(15);
+
+  return arr;
 }
 
 async function swap(tileIndex: number, slider_game_id: number) {
@@ -612,8 +609,8 @@ function canSwap(src: number, dest: number) {
 // Get the row/col pair from a linear index.
 function getMatrixPosition(index: number) {
   return {
-    row: Math.floor(index / COLS),
-    col: index % COLS,
+    row: Math.floor(index / DIMENSION),
+    col: index % DIMENSION,
   };
 }
 
@@ -627,52 +624,15 @@ function isSolved(numbers: number[]) {
 }
 
 // Checks if the puzzle can be solved.
-function is4x4PuzzleSolvable(puzzle: number[]): boolean {
-  const isValidPuzzleVar = isValidPuzzle(puzzle);
-
-  if (!isValidPuzzleVar) {
-    return false;
-  }
-
-  let inversions = 0;
-  const blankTileRow = getBlankTileRow(puzzle);
-  for (let i = 0; i < puzzle.length; i++) {
-    for (let j = i + 1; j < puzzle.length; j++) {
-      if (puzzle[i] && puzzle[j] && puzzle[i] > puzzle[j]) {
-        inversions += 1;
-      }
+function isSolvable(numbers: number[]): boolean {
+  let product = 1;
+  const len = DIMENSION * DIMENSION - 1;
+  for (let i = 1; i <= len; i++) {
+    for (let j = i + 1, m = len + 1; j <= m; j++) {
+      product *= (numbers[i - 1] - numbers[j - 1]) / (i - j);
     }
   }
-
-  if (blankTileRow % 2 === 1 && inversions % 2 === 0) {
-    inversions += 1;
-  }
-
-  return inversions % 2 === 0;
-}
-
-function isValidPuzzle(puzzle: number[]): boolean {
-  if (puzzle.length !== 16) {
-    return false;
-  }
-
-  const uniqueNumbers = new Set(puzzle);
-  if (uniqueNumbers.size !== 16) {
-    return false;
-  }
-
-  for (let i = 0; i < puzzle.length; i++) {
-    if (puzzle[i] < 0 || puzzle[i] > 15) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-function getBlankTileRow(puzzle: number[]): number {
-  const blankTileIndex = puzzle.indexOf(HOLE);
-  return 4 - Math.floor(blankTileIndex / 4);
+  return Math.round(product) === 1;
 }
 
 async function getSliderPieces(slider_game_id: number) {
@@ -761,7 +721,6 @@ const setUserSliderTimeOutTimers = async (
   _userAddress: string,
   _contestant: number
 ) => {
-
   const gameTotalTime = gameTotalTimeInSeconds * 1000;
 
   const totalTetrisTimer = setTimeout(() => {
@@ -790,12 +749,9 @@ const getUserTimers = (_userClickIdentifier: string) => {
 
 const sliderTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
 
-const ROWS: rowsType = 4;
-const COLS: colsType = 4;
+const DIMENSION: dimensionType = 4;
 const HOLE = 15;
 
 const SLIDER_GAME_TIME_SECONDS = process.env.SLIDER_GAMETIME_SECONDS;
 
-type rowsType = 4;
-
-type colsType = 4;
+type dimensionType = 4;
