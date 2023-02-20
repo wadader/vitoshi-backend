@@ -3,7 +3,8 @@ import {
   startSlider,
   handleTileClick,
   getSliderScoreEndpoint,
-  abandonSliderGameEndpoint
+  abandonSliderGameEndpoint,
+  getAllScores
 } from "../controllers/slider";
 import { verifyUser } from "../middleware/authentication/authentication";
 
@@ -12,6 +13,7 @@ const sliderRouter = express.Router();
 sliderRouter.post("/slider", verifyUser, startSlider);
 sliderRouter.patch("/tile", verifyUser, handleTileClick);
 sliderRouter.get("/score", getSliderScoreEndpoint);
+sliderRouter.get("/scores-all", getAllScores);
 sliderRouter.post("/abandon", verifyUser, abandonSliderGameEndpoint);
 
 export { sliderRouter };
