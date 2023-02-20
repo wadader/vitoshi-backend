@@ -51,7 +51,7 @@ const dbConnection = connection;
 
 export const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
-  console.log("Where's Vit Backend 11");
+  console.log("Where's Vit Backend 13");
 });
 
 export const io = new Server(server, {

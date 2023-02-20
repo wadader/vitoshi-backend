@@ -73,6 +73,13 @@ export const handleTileClick = async (
       const sliderZonesGrid = await getSliderZonesGrid(userSliderGameId);
       const isSliderSolved = isSolved(sliderZonesGrid);
       let playTime;
+
+      const timesClicked = await getSliderTimesClickedForRunningGames(
+        userAddress,
+        contestant
+      );
+
+      /////////////
       if (isSliderSolved) {
         const gameCompletedObj = await completeSliderThenGetPlayTime(
           userAddress,
@@ -82,10 +89,8 @@ export const handleTileClick = async (
           playTime = gameCompletedObj.playTime;
         }
       }
-      const timesClicked = await getSliderTimesClickedForRunningGames(
-        userAddress,
-        contestant
-      );
+      ////////////
+
       res.status(200).json({
         tileIndex,
         timesClicked: timesClicked?.times_clicked,
@@ -123,6 +128,24 @@ export const getSliderScoreEndpoint = async (
       const playTime = sliderGameScore?.play_time;
       res.status(200).json({ timesClicked, playTime });
     }
+  } catch (e) {
+    console.error(e, "error");
+    res.status(500).json({});
+  }
+};
+
+export const getAllScores = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    createSliderTableIfNotExists();
+
+    const allSliderScores = await getAllSliderScoresFunc();
+    console.log("allSliderScores:", allSliderScores);
+
+    res.status(200).json({ allSliderScores, success: true });
   } catch (e) {
     console.error(e, "error");
     res.status(500).json({});
@@ -187,6 +210,33 @@ const abandonSliderGame = async (_userAddress: string, _contestant: number) => {
   } else {
     return false;
   }
+};
+
+const getAllSliderScoresFunc = async () => {
+  const getSliderGameScorePromise = new Promise<
+    [{ times_clicked: number; play_time: number }]
+  >(function (resolve, reject) {
+    const getAllScoressQuery = `
+      SELECT 
+        times_clicked, play_time, user_address, contestant
+      FROM
+        slider
+      WHERE
+        play_time IS NOT NULL`;
+
+    connection.query(getAllScoressQuery, function (err, result) {
+      if (err) {
+        console.error(err, "getSliderScore err");
+        reject(err);
+      }
+      if (result) {
+        resolve(result);
+      }
+    });
+  });
+
+  const sliderGameScore = await getSliderGameScorePromise;
+  return sliderGameScore;
 };
 
 const getSliderGameScoreForCompletedGames = async (
