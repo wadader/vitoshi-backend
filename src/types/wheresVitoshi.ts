@@ -1,4 +1,4 @@
-export interface WheresVitoshiRecordI {
+export interface WheresVitoshiRecord {
   user_address: string;
   contestant: number;
   img_num: number;
@@ -9,9 +9,9 @@ export interface WheresVitoshiRecordI {
   play_time?: number;
 }
 
-export interface wheresVitoshiGuessReq {
+export interface WheresVitoshiGuessReq {
   guess: wheresVitoshiGuessPointsI;
-  user: userI;
+  user: User;
   gameId: number;
 }
 
@@ -24,12 +24,12 @@ interface wheresVitoshiGuessPointsI {
   Wratio: number;
 }
 
-export interface userI {
+export interface User {
   userAddress: string;
   contestant: number;
 }
 
-export function isWheresVitoshiGuessReq(obj: any): obj is wheresVitoshiGuessReq {
+export function isWheresVitoshiGuessReq(obj: any): obj is WheresVitoshiGuessReq {
     return (
       typeof obj === "object" &&
       obj.guess !== undefined &&
@@ -59,7 +59,7 @@ export function isWheresVitoshiGuessReq(obj: any): obj is wheresVitoshiGuessReq 
     );
   }
   
-  function isUserI(obj: any): obj is userI {
+  function isUserI(obj: any): obj is User {
     return (
       typeof obj === "object" &&
       obj.userAddress !== undefined &&

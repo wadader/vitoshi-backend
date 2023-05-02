@@ -5,7 +5,7 @@ import {
   getSliderScoreEndpoint,
   abandonSliderGameEndpoint,
   getAllScores
-} from "../controllers/slider";
+} from "../controllers/games/slider/slider";
 import { verifyUser } from "../middleware/authentication/authentication";
 
 const sliderRouter = express.Router();

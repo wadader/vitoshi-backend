@@ -1,5 +1,5 @@
 import express from "express";
-import { getTetrisScoreEndpoint } from "../controllers/tetris";
+import { getTetrisScoreEndpoint } from "../controllers/games/tetris/tetris";
 
 const tetrisRouter = express.Router();
 

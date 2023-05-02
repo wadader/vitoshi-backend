@@ -1,13 +1,12 @@
 import mysql from "mysql";
-import * as dotenv from "dotenv"; // see https://github.com/motdotla/dotenv#how-do-i-use-dotenv-with-import
-dotenv.config();
+import { env_Vars } from "../config/config";
 
 export const connection = mysql.createConnection({
-  host: process.env.DB_HOST,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_DATABASE,
-  port: Number(process.env.DB_PORT),
+  host: env_Vars.Db.HOST,
+  user: env_Vars.Db.USER,
+  password: env_Vars.Db.PASSWORD,
+  database: env_Vars.Db.NAME,
+  port: env_Vars.Db.PORT,
 });
 
 connection.connect(function (err) {
@@ -16,5 +15,5 @@ connection.connect(function (err) {
     return;
   }
 
-  console.log("database connected as id " + connection.threadId);
+  console.log("database connected with id : " + connection.threadId);
 });

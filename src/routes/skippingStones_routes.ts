@@ -3,9 +3,9 @@ import {
   getSkippingStonesScoreEndpoint,
   guess,
   startSkippingStones,
-} from "../controllers/skippingStones";
-import { getAllCompletedGames } from "../controllers/wheresVitoshi";
+} from "../controllers/games/skippingStones/skippingStones";
 import { verifyUser } from "../middleware/authentication/authentication";
+import { getAllCompletedGames } from "../controllers/games/wheresVitoshi";
 
 const skippingStonesRouter = express.Router();
 

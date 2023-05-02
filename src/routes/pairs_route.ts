@@ -4,7 +4,7 @@ import {
   getPairsScoreEndpoint,
   abandonGameEndpoint,
   handleStartPairs,
-} from "../controllers/pairs";
+} from "../controllers/games/pairs/pairs";
 import { verifyUser } from "../middleware/authentication/authentication";
 
 const pairsRouter = express.Router();

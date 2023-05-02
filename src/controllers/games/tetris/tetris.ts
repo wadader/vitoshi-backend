@@ -1,15 +1,16 @@
 import { NextFunction, Request, Response } from "express";
 import { Socket } from "socket.io";
-import { userDisconnectTimerMap } from "../app";
+import { userDisconnectTimerMap } from "../../../app";
 
-import { connection } from "../database/database";
+import { connection } from "../../../database/database";
 
 import {
   basePayloadI,
   scoreAddedType,
   scoredPayloadI,
   scoreToAddEnum,
-} from "./types/tetris";
+} from "../../../types/tetris";
+import { env_Vars } from "../../../config/config";
 
 const addScoreFromRowsClearedGuard = (_: any): never => {
   throw new Error("Invalid Score");
@@ -610,4 +611,4 @@ const clearTimers = (_userClickIdentifier: string) => {
 const puzzlePieceGeneratedTimerMap = new Map<string, NodeJS.Timeout>();
 const puzzlePieceDroppedTimerMap = new Map<string, NodeJS.Timeout>();
 const tetrisTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
-const TETRIS_GAMETIME_SECONDS = process.env.TETRIS_GAMETIME_SECONDS;
+const TETRIS_GAMETIME_SECONDS = env_Vars.Game.TETRIS_GAMETIME_SECONDS;

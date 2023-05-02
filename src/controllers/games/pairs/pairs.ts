@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { connection } from "../database/database";
+import { connection } from "../../../database/database";
 
 export const handleStartPairs = async (
   req: Request,

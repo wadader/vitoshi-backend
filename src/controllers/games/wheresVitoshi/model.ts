@@ -1,9 +1,6 @@
-import { connection } from "../../database/database";
-import {
-  userI,
-  wheresVitoshiGuessReq,
-  WheresVitoshiRecordI,
-} from "../types/wheresVitoshi";
+
+import { connection } from "../../../database/database";
+import { WheresVitoshiRecord, WheresVitoshiGuessReq, User } from "../../../types/wheresVitoshi";
 import { Img } from "./Image";
 
 class wheresVitoshiClass {
@@ -28,7 +25,7 @@ class wheresVitoshiClass {
     contestant: number
   ): Promise<{ createdGameId: number; img_num: number }> {
     const img_num = Img.getRandomImg();
-    const wheresVitoshiRecord: WheresVitoshiRecordI = {
+    const wheresVitoshiRecord: WheresVitoshiRecord = {
       user_address: userAddress,
       contestant: contestant,
       img_num,
@@ -53,7 +50,7 @@ class wheresVitoshiClass {
   }
 
   async guess(
-    guess: wheresVitoshiGuessReq
+    guess: WheresVitoshiGuessReq
   ): Promise<
     | { isVitoshiFound: boolean; playTime: number | undefined }
     | "game already played"
@@ -347,7 +344,7 @@ class wheresVitoshiClass {
   }
 
   protected async addGuessRecord(
-    { guess, user, gameId }: wheresVitoshiGuessReq,
+    { guess, user, gameId }: WheresVitoshiGuessReq,
     distance: number
   ) {
     const query = `INSERT INTO wheres_vitoshi_guesses (placed_x, placed_y, dist, wheres_vitoshi_game_id)
@@ -381,7 +378,7 @@ class wheresVitoshiClass {
     gameId,
     guess,
     user,
-  }: wheresVitoshiGuessReq) {
+  }: WheresVitoshiGuessReq) {
     const imgNum = await this.getImgNumByUserAndGame(user, gameId);
 
     const correctX = Img.getImgCoords(imgNum)[0];
@@ -408,7 +405,7 @@ class wheresVitoshiClass {
     return dist;
   }
   protected getImgNumByUserAndGame(
-    user: userI,
+    user: User,
     gameId: number
   ): Promise<number> {
     const sql = `SELECT img_num FROM wheres_vitoshi
@@ -418,7 +415,7 @@ class wheresVitoshiClass {
       connection.query(
         sql,
         values,
-        (error, results: WheresVitoshiRecordI[]) => {
+        (error, results: WheresVitoshiRecord[]) => {
           if (error) {
             reject(error);
           }
