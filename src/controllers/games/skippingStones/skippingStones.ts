@@ -1,5 +1,5 @@
-import e, { NextFunction, Request, Response } from "express";
-import { connection } from "../database/database";
+import { NextFunction, Request, Response } from "express";
+import { connection } from "../../../database/database";
 
 const getCreateSkippingStonesTablesPromise = async () => {
   let createSkippingStonesTablesPromise = new Promise<void>(function (

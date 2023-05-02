@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { connection } from "../../database/database";
-import { ErrorI } from "./types";
+import { ErrorI } from "../../types/error";
 
 export const verifyUser = async (
   req: Request,

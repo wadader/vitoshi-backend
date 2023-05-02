@@ -10,15 +10,21 @@ import { tetrisRouter } from "./routes/tetris_route";
 import {
   abandonTetrisGame,
   registerSocketTetrisHandlers,
-} from "./controllers/tetris";
-import { ErrorI } from "./middleware/authentication/types";
+} from "./controllers/games/tetris/tetris";
 import { sliderRouter } from "./routes/slider_routes";
 import { skippingStonesRouter } from "./routes/skippingStones_routes";
 import { wheresVitoshiRouter } from "./routes/wheresVitoshi_route";
+import { env_Vars } from "./config/config";
+import { ErrorI } from "./types/error";
+import {
+  authMiddleware,
+  authRouter,
+  getUser,
+} from "./middleware/authentication/thirdwebAuth";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
-const PORT = process.env.BACKEND_PORT;
+const PORT = env_Vars.App.BACKEND_PORT;
 
 const app = express();
 
@@ -41,6 +47,25 @@ app.use("/api/tetris", tetrisRouter);
 app.use("/api/slider", sliderRouter);
 app.use("/api/skippingStones", skippingStonesRouter);
 app.use("/api/wheresVitoshi", wheresVitoshiRouter);
+app.use(authMiddleware);
+app.use("/api/auth", authRouter);
+
+// Now getUser function will be available on all routes
+app.use(authMiddleware);
+
+app.get("api/secret", async (req, res) => {
+  const user = await getUser(req);
+
+  if (!user) {
+    return res.status(401).json({
+      message: "Not authorized.",
+    });
+  }
+
+  return res.status(200).json({
+    message: "This is a secret... don't tell anyone.",
+  });
+});
 
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");
@@ -55,10 +80,10 @@ export const server = app.listen(PORT, () => {
 });
 
 export const io = new Server(server, {
-  // cors: {
-  //   // origin: ["https://vitoshisgames.com"],,
-  //   // origin: "*",
-  // },
+  cors: {
+    //   // origin: ["https://vitoshisgames.com"],,
+    origin: "*",
+  },
 });
 
 interface extendedSocket extends Socket {
@@ -67,7 +92,7 @@ interface extendedSocket extends Socket {
 }
 
 //Tetris decrypt value from front-end
-const tetrisCrypto = new SimpleCrypto(process.env.TETRIS_KEY);
+const tetrisCrypto = new SimpleCrypto(env_Vars.Game.TETRIS_KEY);
 
 // socket authentication middleware
 io.use(async (socket: extendedSocket, next) => {

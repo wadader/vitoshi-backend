@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
-import { isWheresVitoshiGuessReq } from "../types/wheresVitoshi";
 import { wheresVitoshi } from "./model";
+import { isWheresVitoshiGuessReq } from "../../../types/wheresVitoshi";
 
 export async function test(req: Request, res: Response, next: NextFunction) {
   try {

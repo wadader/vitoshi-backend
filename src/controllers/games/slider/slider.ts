@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
-import { connection } from "../database/database";
+import { connection } from "../../../database/database";
+import { env_Vars } from "../../../config/config";
 
 export const startSlider = async (
   req: Request,
@@ -25,7 +26,7 @@ export const startSlider = async (
 
     if (sliderGameId !== undefined && sliderGameId !== null) {
       setUserSliderTimeOutTimers(
-        Number(SLIDER_GAME_TIME_SECONDS),
+        SLIDER_GAME_TIME_SECONDS,
         userAddress,
         contestant
       );
@@ -802,6 +803,6 @@ const sliderTotalGameTimerMap = new Map<string, NodeJS.Timeout>();
 const DIMENSION: dimensionType = 4;
 const HOLE = 15;
 
-const SLIDER_GAME_TIME_SECONDS = process.env.SLIDER_GAMETIME_SECONDS;
+const SLIDER_GAME_TIME_SECONDS = env_Vars.Game.SLIDER_GAMETIME_SECONDS;
 
 type dimensionType = 4;
