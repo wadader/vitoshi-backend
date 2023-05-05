@@ -22,11 +22,16 @@ export interface AuthEnv {
   CHAINID: string;
 }
 
+export interface AlchemyEnv {
+  API_KEY: string;
+}
+
 export interface EnvClassConstructorArgs {
   appEnv: App_ProcessEnvArg;
   gameEnv: GameProcessEnvArg;
   DbEnv: DbProcessEnvArg;
   AuthEnv: AuthEnvArg;
+  Alchemy: AlchemyEnvArg;
 }
 
 interface App_ProcessEnvArg {
@@ -51,4 +56,8 @@ interface AuthEnvArg {
   THIRDWEB_AUTH_PRIVATE_KEY: string | undefined;
   THIRDWEB_AUTH_DOMAIN: string | undefined;
   CHAINID: string | undefined;
+}
+
+interface AlchemyEnvArg {
+  API_KEY: string | undefined;
 }

@@ -1,23 +1,14 @@
-
 import { connection } from "../../../database/database";
-import { WheresVitoshiRecord, WheresVitoshiGuessReq, User } from "../../../types/wheresVitoshi";
+import {
+  WheresVitoshiRecord,
+  WheresVitoshiGuessReq,
+  User,
+} from "../../../types/wheresVitoshi";
 import { Img } from "./Image";
 
 class wheresVitoshiClass {
   async createTable() {
     await this.getCreateTablePromise();
-  }
-
-  async getAreNoGamesByUserContestant(
-    user_address: string,
-    contestant: number
-  ) {
-    const gamesByUser = await wheresVitoshi.getGamesByUserContestantFunc(
-      user_address,
-      contestant
-    );
-
-    return !gamesByUser.length;
   }
 
   createGameAndGetGameId(
@@ -221,9 +212,12 @@ class wheresVitoshiClass {
         resolve,
         reject
       ) {
-        const createWheresVitoshiGuessesTableQuery = `CREATE TABLE IF NOT EXISTS wheres_vitoshi_guesses (
-                    wheres_vitoshi_guess_id INT AUTO_INCREMENT PRIMARY KEY,
-                    placed_x INT NOT NULL,
+        const createWheresVitoshiGuessesTableQuery = `
+        CREATE TABLE IF NOT EXISTS 
+          wheres_vitoshi_guesses (
+        wheres_vitoshi_guess_id
+          INT AUTO_INCREMENT PRIMARY KEY,
+          placed_x INT NOT NULL,
                     placed_y INT NOT NULL,
                     dist INT NOT NULL,
                     wheres_vitoshi_game_id INT NOT NULL,
@@ -246,50 +240,38 @@ class wheresVitoshiClass {
     }
   };
 
-  protected getGamesByUserPromise = function (
-    userAddress: string,
-    contestant: number
-  ) {
-    const getGamesByUserPromise = new Promise<any[]>(function (
-      resolve,
-      reject
-    ) {
-      const getWheresVitoshiGamesQuery = `
+  getGamesByContestant = async function (_contestant: number) {
+    const getGamesByUserPromise = new Promise<[{ guesses: number }] | []>(
+      function (resolve, reject) {
+        const getWheresVitoshiGamesQuery = `*
     SELECT
-      *
+      guesses
     FROM
       wheres_vitoshi
-    WHERE
-      user_address = ? AND 
+    WHERE 
       contestant = ?
       `;
 
-      connection.query(
-        getWheresVitoshiGamesQuery,
-        [userAddress, contestant],
-        function (err, result: any[]) {
-          if (err) {
-            err.message =
-              "error getting previous wheres_vitoshi gamegetWheresVitoshiGamesQuerys";
-            throw err;
-          } else {
-            if (result) {
-              resolve(result);
+        connection.query(
+          getWheresVitoshiGamesQuery,
+          [_contestant],
+          function (err, result) {
+            if (err) {
+              err.message = "getGamesByUserPromise-error";
+              reject(err);
+            } else {
+              if (result) {
+                resolve(result);
+              }
             }
           }
-        }
-      );
-    });
-    return getGamesByUserPromise;
-  };
-
-  async getGamesByUserContestantFunc(user_address: string, contestant: number) {
-    const gamesbyUserContestant = await this.getGamesByUserPromise(
-      user_address,
-      contestant
+        );
+      }
     );
-    return gamesbyUserContestant;
-  }
+    const gamesByUser = await getGamesByUserPromise;
+    if (gamesByUser.length) return gamesByUser[0];
+    return;
+  };
 
   protected async updateGameRecord(
     isVitoshiFound: boolean,
@@ -412,21 +394,17 @@ class wheresVitoshiClass {
                  WHERE user_address = ? AND contestant = ? AND wheres_vitoshi_game_id = ?`;
     const values = [user.userAddress, user.contestant, gameId];
     return new Promise((resolve, reject) => {
-      connection.query(
-        sql,
-        values,
-        (error, results: WheresVitoshiRecord[]) => {
-          if (error) {
-            reject(error);
-          }
-          // console.log(results, "getImgNumByUserAndGame");
-          if (results && results.length === 0) {
-            reject(new Error("Record not found"));
-            return;
-          }
-          resolve(results[0].img_num);
+      connection.query(sql, values, (error, results: WheresVitoshiRecord[]) => {
+        if (error) {
+          reject(error);
         }
-      );
+        // console.log(results, "getImgNumByUserAndGame");
+        if (results && results.length === 0) {
+          reject(new Error("Record not found"));
+          return;
+        }
+        resolve(results[0].img_num);
+      });
     });
   }
 }

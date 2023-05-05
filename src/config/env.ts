@@ -1,4 +1,5 @@
 import {
+  AlchemyEnv,
   AppEnv,
   AuthEnv,
   DbEnv,
@@ -26,6 +27,7 @@ export class Env_Vars {
     if (!envArgs.AuthEnv.THIRDWEB_AUTH_DOMAIN)
       throw "THIRDWEB_AUTH_DOMAIN not defined in env";
     if (!envArgs.AuthEnv.CHAINID) throw "CHAINID not defined in env";
+    if (!envArgs.Alchemy.API_KEY) throw "Alchemy API_KEY not defined in env";
 
     this.App = { BACKEND_PORT: Number(envArgs.appEnv.BACKEND_PORT) };
     if (isNaN(this.App.BACKEND_PORT))
@@ -55,9 +57,14 @@ export class Env_Vars {
       THIRDWEB_AUTH_DOMAIN: envArgs.AuthEnv.THIRDWEB_AUTH_DOMAIN,
       CHAINID: envArgs.AuthEnv.CHAINID,
     };
+
+    this.Alchemy = {
+      API_KEY: envArgs.Alchemy.API_KEY,
+    };
   }
   readonly App: AppEnv;
   readonly Game: GameEnv;
   readonly Db: DbEnv;
   readonly Auth: AuthEnv;
+  readonly Alchemy: AlchemyEnv;
 }

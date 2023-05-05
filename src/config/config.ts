@@ -22,6 +22,9 @@ const envArg: EnvClassConstructorArgs = {
     THIRDWEB_AUTH_DOMAIN: process.env.THIRDWEB_AUTH_DOMAIN,
     CHAINID: process.env.CHAINID,
   },
+  Alchemy: {
+    API_KEY: process.env.ALCHEMY_API_KEY,
+  },
 };
 
 //? will env_Vars be created again each time I use the exported env_Vars

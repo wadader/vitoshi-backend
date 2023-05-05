@@ -21,25 +21,22 @@ export async function startWheresVitoshi(
 
     await wheresVitoshi.createTable();
 
-    const areNoGamesByUserContestant =
-      await wheresVitoshi.getAreNoGamesByUserContestant(
-        userAddress,
-        contestant
-      );
+    const gameAlreadyPlayedByContestant =
+      await wheresVitoshi.getGamesByContestant(contestant);
 
-    if (areNoGamesByUserContestant) {
-      const { createdGameId, img_num } =
-        await wheresVitoshi.createGameAndGetGameId(userAddress, contestant);
-
-      res.status(201).json({ wheresVitoshiGameId: createdGameId, img_num });
-    } else {
+    if (gameAlreadyPlayedByContestant) {
       res
         .status(400)
         .json({ message: "user and contestant have already played" });
+      return;
     }
+    const { createdGameId, img_num } =
+      await wheresVitoshi.createGameAndGetGameId(userAddress, contestant);
+
+    res.status(201).json({ wheresVitoshiGameId: createdGameId, img_num });
   } catch (e) {
-    console.error(e, "error startWheresVitoshi");
-    res.status(500).json({ e: "error starting WheresVitoshiGame" });
+    console.error("error startWheresVitoshi:", e);
+    res.status(500).json({ message: "error starting WheresVitoshiGame" });
   }
 }
 
@@ -95,25 +92,24 @@ export async function getUserScore(
   res: Response,
   next: NextFunction
 ) {
-  const userAddress = req.query.userAddress;
   const contestant = req.query.contestant;
 
-  if (userAddress && contestant !== undefined) {
-    try {
-      let userScore: any[] | null =
-        await wheresVitoshi.getGamesByUserContestantFunc(
-          String(userAddress),
-          Number(contestant)
-        );
-      if (!userScore.length) userScore = null;
-      res.status(200).json({ userScore });
-    } catch {
-      res
-        .status(500)
-        .json({ message: "error getting wheres vitoshi userScore" });
+  if (contestant === undefined || contestant === null) {
+    res.status(400).json({ message: "contestant malformed" });
+    return;
+  }
+
+  try {
+    let userScore = await wheresVitoshi.getGamesByContestant(
+      Number(contestant)
+    );
+    if (!userScore) {
+      res.status(400).json({ message: "no game by contestant" });
+      return;
     }
-  } else {
-    res.status(400).json({ message: "user-address or contestant malformed" });
+    res.status(200).json({ score: userScore.guesses });
+  } catch {
+    res.status(500).json({ message: "error getting wheres vitoshi userScore" });
   }
 }
 
