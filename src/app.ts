@@ -21,6 +21,7 @@ import {
   authRouter,
   getUser,
 } from "./middleware/authentication/thirdwebAuth";
+import { nftRouter } from "./routes/nft_route";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -35,19 +36,22 @@ app.get("/", (req: Request, res: Response) => {
 });
 
 app.use(express.json());
-let corsOptions = {
-  origin: "https://vitoshisgames.co.uk",
+let corsOptions: cors.CorsOptions = {
+  origin: "http://localhost:5173",
+  credentials: true,
+
+  // origin: "https://vitoshisgames.co.uk",
 };
 
-// app.use(cors(corsOptions));
-app.use(cors());
+app.use(cors(corsOptions));
+// app.use(cors());
 
 app.use("/api/pairs", pairsRouter);
 app.use("/api/tetris", tetrisRouter);
 app.use("/api/slider", sliderRouter);
 app.use("/api/skippingStones", skippingStonesRouter);
 app.use("/api/wheresVitoshi", wheresVitoshiRouter);
-app.use(authMiddleware);
+app.use("/api/nft", nftRouter);
 app.use("/api/auth", authRouter);
 
 // Now getUser function will be available on all routes

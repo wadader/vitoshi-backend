@@ -132,54 +132,54 @@ function getSkippingStoneCardValsPromise(insertedId: number) {
 
 export const getSkippingStonesScoreEndpoint = async (
   req: Request,
-  res: Response,
-  next: NextFunction
+  res: Response
 ) => {
   try {
     await getCreateSkippingStonesTablesPromise();
 
-    const userAddress = req.query.userAddress;
     const contestant = req.query.contestant;
 
-    if (userAddress && contestant !== undefined && contestant !== null) {
-      const skippingStonesScore = await getScoreByUserAndContestant(
-        String(userAddress),
-        Number(contestant)
-      );
-
-      const score = skippingStonesScore;
-      res.status(200).json({ score });
+    if (contestant === undefined || contestant === null) {
+      res.status(400).json({ message: "user details missing" });
+      return;
     }
+
+    const skippingStonesScore = await getScoreByContestant(Number(contestant));
+
+    if (!skippingStonesScore) {
+      res.status(400).json({ message: "game not found for user-contestant" });
+      return;
+    }
+
+    const score = skippingStonesScore.score;
+    res.status(200).json({ score });
   } catch (e) {
     console.error(e, "error");
     res.status(500).json({});
   }
 };
 
-function getScoreByUserAndContestant(userAddress: string, contestant: number) {
-  const getScorePromise = new Promise<
-    { score: number; did_pass: number } | undefined
-  >(function (resolve, reject) {
+function getScoreByContestant(_contestant: number) {
+  const getScorePromise = new Promise<{ score: number } | undefined>(function (
+    resolve,
+    reject
+  ) {
     const getScoreQuery = `
   SELECT
-    score,did_pass
+    score
   FROM
     skipping_stones
   WHERE
-  user_address = ? AND contestant = ?
+    contestant = ?
   `;
-    connection.query(
-      getScoreQuery,
-      [userAddress, contestant],
-      function (err, result) {
-        if (err) {
-          reject(err);
-        }
-        if (result.length) {
-          resolve({ score: result[0].score, did_pass: result[0].did_pass });
-        } else resolve(undefined);
+    connection.query(getScoreQuery, [_contestant], function (err, result) {
+      if (err) {
+        reject(err);
       }
-    );
+      if (result.length) {
+        resolve({ score: result[0].score });
+      } else resolve(undefined);
+    });
   });
   return getScorePromise;
 }
@@ -305,10 +305,8 @@ async function markGameAsSuccess(gameId: number) {
 }
 
 async function getDidUserPassGame(gameId: number) {
-  //returns: -1 not done, 0 loss, 1 win
-
   const score = await getScoreByGameId(gameId);
-  if (score === 5) {
+  if (score === WINNING_SCORE) {
     return true;
   } else {
     return false;
@@ -419,7 +417,6 @@ export async function guess(req: Request, res: Response, next: NextFunction) {
     };
 
     const guess: string = req.body.guess;
-    //guess = "higher" or "lower"
 
     let guessFuncVal: "higher" | undefined;
     if (guess === "higher") guessFuncVal = guess;
@@ -569,3 +566,5 @@ function getIsSkippingStonesRunningPromise(gameId: number) {
   });
   return getIsRunningPromise;
 }
+
+const WINNING_SCORE = 5;

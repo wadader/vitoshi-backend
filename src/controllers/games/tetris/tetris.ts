@@ -28,7 +28,7 @@ const startTetris = async (
 
     createTetrisTableIfNotExists();
 
-    const userScore = await getTetrisGameScore(userAddress, contestant);
+    const userScore = await getTetrisGameScoreForContestant(contestant);
     if (userScore?.total_score !== undefined) return;
 
     const createdTetrisGameId = await createTetrisGame(userAddress, contestant);
@@ -73,14 +73,19 @@ export const getTetrisScoreEndpoint = async (
     const contestant = req.query.contestant;
 
     if (userAddress && contestant !== undefined && contestant !== null) {
-      const tetrisGameScore = await getTetrisGameScore(
-        String(userAddress),
+      const tetrisGameScore = await getTetrisGameScoreForContestant(
         Number(contestant)
       );
 
-      const TOTAL_SCORE = tetrisGameScore?.total_score;
+      if (!tetrisGameScore) {
+        res.status(400).json({
+          timesClicked: null,
+          message: "no tetris-game found for contestant",
+        });
+        return;
+      }
 
-      res.status(200).json({ score: TOTAL_SCORE });
+      res.status(200).json({ score: tetrisGameScore.total_score });
     }
   } catch (e) {
     console.log(e, "error");
@@ -99,7 +104,7 @@ const endTetris = async (endTetrisPayload: basePayloadI, socket: Socket) => {
     );
 
     if (playTime) {
-      const score = await getTetrisGameScore(user_address, contestant);
+      const score = await getTetrisGameScoreForContestant(contestant);
       console.log(score, "endTetris");
       socket.emit("tetris:ended", {
         score: score?.total_score,
@@ -322,21 +327,18 @@ const addScoreTetrisGame = async (
     });
 };
 
-const getTetrisGameScore = async (
-  _userAddress: string,
-  _contestant: number
-) => {
+const getTetrisGameScoreForContestant = async (_contestant: number) => {
   const getTetrisGameScorePromise = new Promise<[{ total_score: number }]>(
     function (resolve, reject) {
       const getTetrisGameScoreQuery =
-        "SELECT total_score FROM tetris WHERE user_address = ? AND contestant = ?";
+        "SELECT total_score FROM tetris WHERE contestant = ?";
 
       connection.query(
         getTetrisGameScoreQuery,
-        [_userAddress, _contestant],
+        [_contestant],
         function (err, result) {
           if (err) {
-            console.log(err, "getTetrisGameScore err");
+            console.error("getTetrisGameScore err:", err);
             reject(err);
           }
           if (result) {

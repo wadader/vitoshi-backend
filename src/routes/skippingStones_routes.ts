@@ -12,6 +12,6 @@ const skippingStonesRouter = express.Router();
 skippingStonesRouter.post("/skippingStones", verifyUser, startSkippingStones); 
 skippingStonesRouter.post("/guess", verifyUser, guess);
 skippingStonesRouter.get("/score", getSkippingStonesScoreEndpoint);
-skippingStonesRouter.get("/records", getAllCompletedGames);
+skippingStonesRouter.get("/all-scores", getAllCompletedGames);
 
 export { skippingStonesRouter };

@@ -115,22 +115,24 @@ export const getSliderScoreEndpoint = async (
   next: NextFunction
 ) => {
   try {
-    createSliderTableIfNotExists();
-    const userAddress = req.query.userAddress;
     const contestant = req.query.contestant;
 
-    if (userAddress && contestant !== undefined && contestant !== null) {
-      const sliderGameScore = await getSliderGameScoreForCompletedGames(
-        String(userAddress),
-        Number(contestant)
-      );
-
-      const timesClicked = sliderGameScore?.times_clicked;
-      const playTime = sliderGameScore?.play_time;
-      res.status(200).json({ timesClicked, playTime });
+    if (contestant === undefined || contestant === null) {
+      res.status(400).json({ message: "user details missing" });
+      return;
     }
+
+    const sliderGameScore = await getTimesClicked(Number(contestant));
+    if (!sliderGameScore) {
+      res
+        .status(400)
+        .json({ message: "no game found for user and contestant" });
+      return;
+    }
+    const score = sliderGameScore.times_clicked;
+    res.status(200).json({ score });
   } catch (e) {
-    console.error(e, "error");
+    console.error("getSliderScoreEndpoint-error:", e);
     res.status(500).json({});
   }
 };
@@ -148,8 +150,8 @@ export const getAllScores = async (
 
     res.status(200).json({ allSliderScores, success: true });
   } catch (e) {
-    console.error(e, "error");
-    res.status(500).json({});
+    console.error("getAllScores-error:", e);
+    res.status(500);
   }
 };
 
@@ -240,35 +242,33 @@ const getAllSliderScoresFunc = async () => {
   return sliderGameScore;
 };
 
-const getSliderGameScoreForCompletedGames = async (
-  _userAddress: string,
-  _contestant: number
-) => {
-  const getSliderGameScorePromise = new Promise<
-    [{ times_clicked: number; play_time: number }]
-  >(function (resolve, reject) {
-    const getSliderGameScoreQuery = `
+const getTimesClicked = async (_contestant: number) => {
+  const getSliderGameScorePromise = new Promise<[{ times_clicked: number }]>(
+    function (resolve, reject) {
+      const getSliderGameScoreQuery = `
       SELECT 
-        times_clicked, play_time
+        times_clicked
       FROM
         slider
       WHERE
-        user_address = ? AND contestant = ? AND is_slider_running = 0`;
+        contestant = ?
+        `;
 
-    connection.query(
-      getSliderGameScoreQuery,
-      [_userAddress, _contestant],
-      function (err, result) {
-        if (err) {
-          console.error(err, "getSliderScore err");
-          reject(err);
+      connection.query(
+        getSliderGameScoreQuery,
+        [_contestant],
+        function (err, result) {
+          if (err) {
+            console.error("getSliderScore err:", err);
+            reject(err);
+          }
+          if (result) {
+            resolve(result);
+          }
         }
-        if (result) {
-          resolve(result);
-        }
-      }
-    );
-  });
+      );
+    }
+  );
 
   const sliderGameScore = await getSliderGameScorePromise;
   if (sliderGameScore.length) return sliderGameScore[0];
