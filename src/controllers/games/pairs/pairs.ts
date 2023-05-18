@@ -10,7 +10,7 @@ export const handleStartPairs = async (
     const contestant = req.body.contestant;
     const userAddress = req.body.userAddress;
 
-    const pairsGameScore = await getPairsTimesClicked(contestant);
+    const pairsGameScore = await getPairsPlayTimeAndClicks(contestant);
 
     if (pairsGameScore) {
       res
@@ -32,7 +32,7 @@ export const handleStartPairs = async (
 
 const startPairs = async (_userAddress: string, _contestant: number) => {
   try {
-    createPairsTableIfNotExists();
+    await createPairsTableIfNotExists();
 
     const createdPairsGameId = await createPairsGame(_userAddress, _contestant);
     if (createdPairsGameId !== undefined && createdPairsGameId !== null) {
@@ -126,11 +126,11 @@ export const handleClickZone = async (
           contestant
         );
 
-        if (!lastCardPairNumber)
+        if (lastCardPairNumber === undefined)
           throw `lastCardPairNumber not found for ${userAddress},${contestant}`;
 
         if (numberOfCardsCurrentlyRevealed === 1) {
-          handleClickWhenOneCardRevealed(
+          await handleClickWhenOneCardRevealed(
             lastCardPairNumber,
             clickedCardPairNumber,
             userAddress,
@@ -142,10 +142,11 @@ export const handleClickZone = async (
             numberOfCardsCurrentlyRevealed,
             res
           );
+          return;
         }
 
         if (numberOfCardsCurrentlyRevealed === 0) {
-          handleClickWhenNoCardRevealed(
+          await handleClickWhenNoCardRevealed(
             userAddress,
             contestant,
             clickedCardPairNumber,
@@ -153,7 +154,10 @@ export const handleClickZone = async (
             userClickIdentifier,
             res
           );
+          return;
         }
+
+        throw "number of cards currently revealed neither 0 nor 1";
       }
     }
   } catch (e) {
@@ -168,19 +172,26 @@ export const getPairsScoreEndpoint = async (
   next: NextFunction
 ) => {
   try {
+    await createPairsTableIfNotExists();
     const contestant = req.query.contestant;
 
     if (contestant !== undefined && contestant !== null) {
-      const pairsGameScore = await getPairsTimesClicked(Number(contestant));
+      const pairsGameScore = await getPairsPlayTimeAndClicks(
+        Number(contestant)
+      );
 
       if (!pairsGameScore) {
         res.status(400).json({
-          timesClicked: null,
           message: "no pairs game found for contestant",
         });
         return;
       }
-      res.status(200).json({ score: pairsGameScore.times_clicked });
+      res.status(200).json({
+        score: {
+          playTime: pairsGameScore.play_time,
+          timesClicked: pairsGameScore.times_clicked,
+        },
+      });
     }
   } catch (e) {
     console.log(e, "error");
@@ -227,33 +238,33 @@ export const abandonGameEndpoint = async (
   }
 };
 
-const getPairsTimesClicked = async (_contestant: number) => {
-  const getPairsGameScorePromise = new Promise<[{ times_clicked: number }]>(
-    function (resolve, reject) {
-      const getPairsGameScoreQuery = `
+const getPairsPlayTimeAndClicks = async (_contestant: number) => {
+  const getPairsGameScorePromise = new Promise<
+    [{ times_clicked: number; play_time: number }]
+  >(function (resolve, reject) {
+    const getPairsGameScoreQuery = `
     SELECT
-      times_clicked
+      times_clicked,play_time
     FROM
       pairs
     WHERE
       contestant = ?
       `;
 
-      connection.query(
-        getPairsGameScoreQuery,
-        [_contestant],
-        function (err, result) {
-          if (err) {
-            console.log("getPairsGameScore err:", err);
-            reject(err);
-          }
-          if (result) {
-            resolve(result);
-          }
+    connection.query(
+      getPairsGameScoreQuery,
+      [_contestant],
+      function (err, result) {
+        if (err) {
+          console.log("getPairsGameScore err:", err);
+          reject(err);
         }
-      );
-    }
-  );
+        if (result) {
+          resolve(result);
+        }
+      }
+    );
+  });
 
   const pairsGameScore = await getPairsGameScorePromise;
   if (pairsGameScore.length) return pairsGameScore[0];
@@ -261,25 +272,29 @@ const getPairsTimesClicked = async (_contestant: number) => {
 };
 
 const createPairsTableIfNotExists = () => {
-  const createPairsTableQuery = `CREATE TABLE IF NOT EXISTS pairs (
-    pairs_game_id INT AUTO_INCREMENT PRIMARY KEY, 
-    user_address VARCHAR(255) NOT NULL, 
-    contestant INT NOT NULL,
-    is_pairs_running BOOLEAN,
-    times_clicked INT,
-    start_time BIGINT NOT NULL,
-    end_time BIGINT,
-    play_time BIGINT,
-    pairs_completed INT,
-    last_zone_clicked INT,
-    cards_currently_revealed INT,
-    last_card_pair_number_revealed INT
-        )`;
+  return new Promise((resolve, reject) => {
+    const createPairsTableQuery = `CREATE TABLE IF NOT EXISTS pairs (
+      pairs_game_id INT AUTO_INCREMENT PRIMARY KEY, 
+      user_address VARCHAR(255) NOT NULL, 
+      contestant INT NOT NULL,
+      is_pairs_running BOOLEAN,
+      times_clicked INT,
+      start_time BIGINT NOT NULL,
+      end_time BIGINT,
+      play_time BIGINT,
+      pairs_completed INT,
+      last_zone_clicked INT,
+      cards_currently_revealed INT,
+      last_card_pair_number_revealed INT
+    )`;
 
-  connection.query(createPairsTableQuery, function (err, result) {
-    if (err) {
-      console.log(err, "error creating pairs table");
-    }
+    connection.query(createPairsTableQuery, function (err, result) {
+      if (err) {
+        reject(err);
+      } else {
+        resolve(result);
+      }
+    });
   });
 };
 
@@ -342,13 +357,13 @@ const populatePairsGrid = async (pairs_game_id: number) => {
 
 const createPairsGame = async (userAddress: string, contestant: number) => {
   const pairsGameValue = {
-    userAddress,
+    user_address: userAddress,
     contestant,
-    isPairsRunning: true,
-    timesClicked: 0,
-    pairsCompleted: 0,
-    cardsCurrentlyRevealed: 0,
-    startTime: Date.now(),
+    is_pairs_running: true,
+    times_clicked: 0,
+    pairs_completed: 0,
+    cards_currently_revealed: 0,
+    start_time: Date.now(),
   };
 
   await createPairsGridTableIfNotExists();
@@ -401,8 +416,14 @@ const updateLastZoneClicked = async (
   _contestant: number
 ) => {
   const updateLastClickedPromise = new Promise(function (resolve, reject) {
-    let updateLastClickedQuery =
-      "UPDATE pairs SET lastZoneClicked = ? WHERE userAddress = ? AND contestant=?";
+    let updateLastClickedQuery = `
+      UPDATE
+        pairs
+      SET
+        last_zone_clicked = ? 
+      WHERE
+        user_address = ? AND contestant=?
+        `;
 
     connection.query(
       updateLastClickedQuery,
@@ -421,6 +442,7 @@ const getLastCardPairNumber = async (
   _userAddress: number,
   _contestant: number
 ) => {
+
   const getLastCardPairNumberPromise = new Promise<
     [{ last_card_pair_number_revealed: number }]
   >(function (resolve, reject) {
@@ -462,8 +484,13 @@ const updateLastPairNumberRevealed = async (
     resolve,
     reject
   ) {
-    let updateLastCardPairRevealedQuery =
-      "UPDATE pairs SET lastCardPairNumberRevealed = ? WHERE userAddress = ? AND contestant=?";
+    let updateLastCardPairRevealedQuery = `
+      UPDATE
+        pairs
+      SET
+        last_card_pair_number_revealed = ?
+      WHERE
+        user_address = ? AND contestant=?`;
 
     connection.query(
       updateLastCardPairRevealedQuery,
@@ -523,7 +550,7 @@ const incrementTimesClicked = async (
 ) => {
   const incrementTimesClickedPromise = new Promise(function (resolve, reject) {
     let incrementTimesClickedQuery =
-      "UPDATE pairs SET timesClicked = timesClicked + 1 WHERE userAddress = ? AND contestant=?";
+      "UPDATE pairs SET times_clicked = times_clicked + 1 WHERE user_address = ? AND contestant=?";
 
     connection.query(
       incrementTimesClickedQuery,
@@ -583,7 +610,7 @@ const incrementPairsCompleted = async (
     reject
   ) {
     let incrementPairsCompletedQuery =
-      "UPDATE pairs,pairs_grid SET pairs.pairsCompleted = pairs.pairsCompleted + 1 WHERE pairs.userAddress = ? AND pairs.contestant=? AND pairs_grid.pairs_game_id = ?";
+      "UPDATE pairs,pairs_grid SET pairs.pairs_completed = pairs.pairs_completed + 1 WHERE pairs.user_address = ? AND pairs.contestant=? AND pairs_grid.pairs_game_id = ?";
 
     connection.query(
       incrementPairsCompletedQuery,
@@ -622,10 +649,6 @@ const getPairsCompleted = async (_userAddress: string, _contestant: number) => {
 
   const getPairsCompletedResponse = await getPairsCompletedPromise;
   if (!getPairsCompletedResponse) return;
-  console.log(
-    getPairsCompletedResponse[0].pairs_completed,
-    "getPairsCompletedResponse"
-  );
   return getPairsCompletedResponse[0].pairs_completed;
 };
 
@@ -655,7 +678,7 @@ const getCardsCurrentlyRevealed = async (
   });
 
   const cardsCurrentlyRevealedResponse = await getCardsCurrentlyRevealedPromise;
-  if (cardsCurrentlyRevealedResponse.length) return;
+  if (!cardsCurrentlyRevealedResponse.length) return;
 
   const cardsCurrentlyRevealed =
     cardsCurrentlyRevealedResponse[0].cards_currently_revealed;
@@ -671,7 +694,7 @@ const incrementCardsRevealed = async (
     reject
   ) {
     const incrementCardRevealedQuery =
-      "UPDATE pairs SET cardsCurrentlyRevealed = cardsCurrentlyRevealed + 1 WHERE userAddress = ? AND contestant=?";
+      "UPDATE pairs SET cards_currently_revealed = cards_currently_revealed + 1 WHERE user_address = ? AND contestant=?";
 
     connection.query(
       incrementCardRevealedQuery,
@@ -694,8 +717,13 @@ const resetNumberOfCardsRevealed = async (
     resolve,
     reject
   ) {
-    const resetCardsRevealedQuery =
-      "UPDATE pairs SET cardsCurrentlyRevealed = 0 WHERE userAddress = ? AND contestant=?";
+    const resetCardsRevealedQuery = `
+      UPDATE
+        pairs
+      SET
+        cards_currently_revealed = 0 
+      WHERE user_address = ? AND contestant=?
+      `;
 
     connection.query(
       resetCardsRevealedQuery,
@@ -782,7 +810,7 @@ const abandonPairsGame = async (_userAddress: string, _contestant: number) => {
         SET 
           is_pairs_running = 0, end_time = NULL, play_time = NULL,times_clicked = NULL
         WHERE
-        user_address = ? AND contestant=?
+          user_address = ? AND contestant=?
         `;
 
       connection.query(
