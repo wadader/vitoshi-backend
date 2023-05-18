@@ -9,9 +9,9 @@ import { verifyUser } from "../middleware/authentication/authentication";
 
 const pairsRouter = express.Router();
 
-pairsRouter.post("/pairs", verifyUser, handleStartPairs);
-pairsRouter.patch("/zone", verifyUser, handleClickZone);
 pairsRouter.get("/score", getPairsScoreEndpoint);
-pairsRouter.post("/abandon", verifyUser, abandonGameEndpoint);
+pairsRouter.post("/pairs", handleStartPairs);
+pairsRouter.patch("/zone", handleClickZone);
+pairsRouter.post("/abandon", abandonGameEndpoint);
 
 export { pairsRouter };
