@@ -39,12 +39,9 @@ app.use(express.json());
 let corsOptions: cors.CorsOptions = {
   origin: "http://localhost:5173",
   credentials: true,
-
-  // origin: "https://vitoshisgames.co.uk",
 };
 
 app.use(cors(corsOptions));
-// app.use(cors());
 
 app.use("/api/pairs", pairsRouter);
 app.use("/api/tetris", tetrisRouter);
@@ -57,17 +54,13 @@ app.use("/api/auth", authRouter);
 // Now getUser function will be available on all routes
 app.use(authMiddleware);
 
-app.get("api/secret", async (req, res) => {
+app.get("/api/secret", async (req, res) => {
+  console.log("secret-req:", req);
   const user = await getUser(req);
-
-  if (!user) {
-    return res.status(401).json({
-      message: "Not authorized.",
-    });
-  }
 
   return res.status(200).json({
     message: "This is a secret... don't tell anyone.",
+    user,
   });
 });
 
@@ -80,12 +73,12 @@ const dbConnection = connection;
 
 export const server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT}`);
-  console.log("Where's Vit Backend 13");
+  console.log("f8 Backend v1");
 });
 
 export const io = new Server(server, {
   cors: {
-    //   // origin: ["https://vitoshisgames.com"],,
+    //  origin: ["https://vitoshisgames.com"],
     origin: "*",
   },
 });

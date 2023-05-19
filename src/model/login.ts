@@ -8,7 +8,7 @@ export class Login {
     const createLoginTableQuery = `
             CREATE TABLE IF NOT EXISTS
                 login (
-                    nonce binary(16) PRIMARY KEY
+                    nonce VARCHAR(16) PRIMARY KEY
                        )`;
 
     connection.query(createLoginTableQuery, async function (err, result) {
@@ -20,12 +20,11 @@ export class Login {
     });
   }
 
-  readonly saveNonce = (nonce: string) => {
+  readonly saveNonce = (_nonce: string) => {
     connection.query(
-      this.saveNonceInBinaryQuery(nonce),
+      this.saveNonceQuery(_nonce),
       (error: unknown, results: unknown, fields: unknown) => {
         if (results) {
-          console.log(`${nonce} saved`);
         } else if (error) {
           console.error(error, "error saving new login nonce");
         }
@@ -33,30 +32,26 @@ export class Login {
     );
   };
 
-  readonly doesNonceExist = async (nonce: string): Promise<boolean> => {
-    const getNonceResult = await this.getSelectNoncePromise(nonce);
+  readonly geDoesNonceExist = async (_nonce: string): Promise<boolean> => {
+    const getNonceResult = await this.getSelectNoncePromise(_nonce);
     if (getNonceResult.length) {
       return true;
     }
     return false;
   };
 
-  private saveNonceInBinaryQuery = (nonce: string) => {
-    const nonceBinary = this.convertNonceToBinary(nonce);
-
+  private saveNonceQuery = (_nonce: string) => {
     return mysql.format(
       `
     INSERT INTO
         login
     SET
         nonce = ?`,
-      [nonceBinary]
+      [_nonce]
     );
   };
 
-  private getSelectNoncePromise = (nonce: string) => {
-    const nonceBinary = this.convertNonceToBinary(nonce);
-
+  private getSelectNoncePromise = (_nonce: string) => {
     return new Promise<{ nonce: string }[]>(function (resolve, reject) {
       const getNonceQuery = mysql.format(
         `
@@ -66,7 +61,7 @@ FROM
     login
 WHERE
     nonce = ?`,
-        [nonceBinary]
+        [_nonce]
       );
 
       connection.query(getNonceQuery, function (err, result) {
@@ -79,8 +74,4 @@ WHERE
       });
     });
   };
-
-  private convertNonceToBinary(nonce: string) {
-    return mysql.raw(`UUID_TO_BIN(${mysql.escape(nonce)})`);
-  }
 }

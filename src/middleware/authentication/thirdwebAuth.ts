@@ -12,8 +12,9 @@ const { authRouter, authMiddleware, getUser } = ThirdwebAuth({
   authOptions: {
     chainId: env_Vars.Auth.CHAINID,
     validateNonce: async (nonce: string) => {
-      const nonceExists = await logins.doesNonceExist(nonce);
-      if (nonceExists) {
+      const doesNonceExist = await logins.geDoesNonceExist(nonce);
+
+      if (doesNonceExist) {
         throw new Error("Nonce has already been used!");
       }
 
