@@ -7,6 +7,8 @@ export const verifyUser = async (
   res: Response,
   next: NextFunction
 ) => {
+  console.log("verifyUser running");
+
   try {
     let userAddress = req.headers.useraddress;
     let userKey = req.headers.userkey;
@@ -39,7 +41,7 @@ export const verifyUser = async (
     });
   } catch (err) {
     console.log(err, "auth error");
-    res.status(500).json({ err });
+    res.status(500).json({ err, message: "auth failed" });
   }
 };
 
