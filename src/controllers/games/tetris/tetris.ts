@@ -11,6 +11,7 @@ import {
   scoreToAddEnum,
 } from "../../../types/tetris";
 import { env_Vars } from "../../../config/config";
+import { NoGameForContestant } from "../../../types/error";
 
 const addScoreFromRowsClearedGuard = (_: any): never => {
   throw new Error("Invalid Score");
@@ -78,10 +79,11 @@ export const getTetrisScoreEndpoint = async (
       );
 
       if (!tetrisGameScore) {
-        res.status(400).json({
-          timesClicked: null,
-          message: "no tetris-game found for contestant",
-        });
+        const noGameFoundForContestant: NoGameForContestant = {
+          message: "no game found for contestant",
+          game: "tetris",
+        };
+        res.status(404).json({ ...noGameFoundForContestant });
         return;
       }
 

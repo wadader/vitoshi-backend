@@ -241,33 +241,33 @@ class wheresVitoshiClass {
   };
 
   getGamesByContestant = async function (_contestant: number) {
-    const getGamesByUserPromise = new Promise<[{ guesses: number }] | []>(
-      function (resolve, reject) {
-        const getWheresVitoshiGamesQuery = `*
+    const getGamesByUserPromise = new Promise<
+      [{ guesses: number; play_time: number | null }] | []
+    >(function (resolve, reject) {
+      const getWheresVitoshiGamesQuery = `*
     SELECT
-      guesses
+      guesses,play_time
     FROM
       wheres_vitoshi
     WHERE 
       contestant = ?
       `;
 
-        connection.query(
-          getWheresVitoshiGamesQuery,
-          [_contestant],
-          function (err, result) {
-            if (err) {
-              err.message = "getGamesByUserPromise-error";
-              reject(err);
-            } else {
-              if (result) {
-                resolve(result);
-              }
+      connection.query(
+        getWheresVitoshiGamesQuery,
+        [_contestant],
+        function (err, result) {
+          if (err) {
+            err.message = "getGamesByUserPromise-error";
+            reject(err);
+          } else {
+            if (result) {
+              resolve(result);
             }
           }
-        );
-      }
-    );
+        }
+      );
+    });
     const gamesByUser = await getGamesByUserPromise;
     if (gamesByUser.length) return gamesByUser[0];
     return;

@@ -37,12 +37,14 @@ app.get("/", (req: Request, res: Response) => {
 
 app.use(express.json());
 let corsOptions: cors.CorsOptions = {
-  origin: "http://localhost:5173",
+  origin: "https://localhost:5173",
   credentials: true,
 };
 
 app.use(cors(corsOptions));
 
+// Now getUser function will be available on all routes
+app.use(authMiddleware);
 app.use("/api/pairs", pairsRouter);
 app.use("/api/tetris", tetrisRouter);
 app.use("/api/slider", sliderRouter);
@@ -50,9 +52,6 @@ app.use("/api/skippingStones", skippingStonesRouter);
 app.use("/api/wheresVitoshi", wheresVitoshiRouter);
 app.use("/api/nft", nftRouter);
 app.use("/api/auth", authRouter);
-
-// Now getUser function will be available on all routes
-app.use(authMiddleware);
 
 app.get("/api/secret", async (req, res) => {
   console.log("secret-req:", req);
