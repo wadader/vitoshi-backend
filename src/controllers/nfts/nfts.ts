@@ -1,5 +1,4 @@
 import { NextFunction, Request, Response } from "express";
-import { VitoshiNft, AlchemyNft, isAlchemyNft } from "../../types/nfts";
 import { model_getAllUserNfts } from "../../model/nfts/nfts";
 
 async function getUserNfts(req: Request, res: Response, next: NextFunction) {

@@ -1,5 +1,8 @@
 import { NextFunction, Request, Response } from "express";
 import { connection } from "../../../database/database";
+import { NoGameForContestant } from "../../../types/error";
+import { CompletedPairsRecord } from "../../../types/pairs";
+import { MysqlError } from "mysql";
 
 export const handleStartPairs = async (
   req: Request,
@@ -121,6 +124,8 @@ export const handleClickZone = async (
 
         incrementTimesClicked(userAddress, contestant);
 
+        const timesClickedIncremented = times_clicked + 1;
+
         const lastCardPairNumber = await getLastCardPairNumber(
           userAddress,
           contestant
@@ -137,7 +142,7 @@ export const handleClickZone = async (
             contestant,
             userPairsGameId,
             userClickIdentifier,
-            times_clicked,
+            timesClickedIncremented,
             last_zone_clicked,
             numberOfCardsCurrentlyRevealed,
             res
@@ -150,7 +155,7 @@ export const handleClickZone = async (
             userAddress,
             contestant,
             clickedCardPairNumber,
-            times_clicked,
+            timesClickedIncremented,
             userClickIdentifier,
             res
           );
@@ -175,24 +180,27 @@ export const getPairsScoreEndpoint = async (
     await createPairsTableIfNotExists();
     const contestant = req.query.contestant;
 
-    if (contestant !== undefined && contestant !== null) {
-      const pairsGameScore = await getPairsPlayTimeAndClicks(
-        Number(contestant)
-      );
-
-      if (!pairsGameScore) {
-        res.status(400).json({
-          message: "no pairs game found for contestant",
-        });
-        return;
-      }
-      res.status(200).json({
-        score: {
-          playTime: pairsGameScore.play_time,
-          timesClicked: pairsGameScore.times_clicked,
-        },
-      });
+    if (contestant === undefined || contestant === null) {
+      return res.status(400).json({ message: "contestant missing" });
     }
+
+    const pairsGameScore = await getPairsPlayTimeAndClicks(Number(contestant));
+
+    if (!pairsGameScore) {
+      const noGameFoundForContesant: NoGameForContestant = {
+        message: "no game found for contestant",
+        game: "pairs",
+      };
+      res.status(404).json({
+        ...noGameFoundForContesant,
+      });
+      return;
+    }
+
+    res.status(200).json({
+      playTime: pairsGameScore.play_time,
+      timesClicked: pairsGameScore.times_clicked,
+    });
   } catch (e) {
     console.log(e, "error");
     res.status(500).json({ message: "something went wrong" });
@@ -238,9 +246,35 @@ export const abandonGameEndpoint = async (
   }
 };
 
+export const getAllCompletedGames = (req: Request, res: Response) => {
+  const query = `
+    SELECT user_address, contestant, play_time, times_clicked
+    FROM pairs
+    WHERE is_pairs_running = 0
+      AND (end_time IS NOT NULL
+      OR play_time IS NOT NULL
+      OR times_clicked IS NOT NULL)
+  `;
+
+  connection.query(
+    query,
+    (error: MysqlError, resultsArray: CompletedPairsRecord[]) => {
+      if (error) {
+        // Handle the error appropriately, e.g., send an error response
+        console.error("Error retrieving completed pairs data:", error);
+        res
+          .status(500)
+          .json({ error: "Failed to retrieve completed pairs data" });
+      } else {
+        // Send the retrieved data as the response
+        res.status(200).json(resultsArray);
+      }
+    }
+  );
+};
 const getPairsPlayTimeAndClicks = async (_contestant: number) => {
   const getPairsGameScorePromise = new Promise<
-    [{ times_clicked: number; play_time: number }]
+    [{ times_clicked: number; play_time: number | null }]
   >(function (resolve, reject) {
     const getPairsGameScoreQuery = `
     SELECT
@@ -442,7 +476,6 @@ const getLastCardPairNumber = async (
   _userAddress: number,
   _contestant: number
 ) => {
-
   const getLastCardPairNumberPromise = new Promise<
     [{ last_card_pair_number_revealed: number }]
   >(function (resolve, reject) {

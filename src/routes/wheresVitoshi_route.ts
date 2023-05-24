@@ -1,5 +1,4 @@
 import express from "express";
-import { verifyUser } from "../middleware/authentication/authentication";
 import { test } from "../controllers/games/wheresVitoshi";
 import { getUserScore } from "../controllers/games/wheresVitoshi";
 import {
@@ -8,6 +7,7 @@ import {
   abandonGame,
   getAllCompletedGames,
 } from "../controllers/games/wheresVitoshi";
+import { verifyUser } from "../middleware/authentication/verifyUser";
 
 const wheresVitoshiRouter = express.Router();
 

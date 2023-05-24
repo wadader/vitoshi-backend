@@ -1,5 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { connection } from "../../../database/database";
+import { NoGameForContestant } from "../../../types/error";
+import { CompletedSkippingStonesRecord } from "../../../types/skippingStones";
 
 const getCreateSkippingStonesTablesPromise = async () => {
   let createSkippingStonesTablesPromise = new Promise<void>(function (
@@ -147,12 +149,18 @@ export const getSkippingStonesScoreEndpoint = async (
     const skippingStonesScore = await getScoreByContestant(Number(contestant));
 
     if (!skippingStonesScore) {
-      res.status(400).json({ message: "game not found for user-contestant" });
+      const noGameFoundForContesant: NoGameForContestant = {
+        message: "no game found for contestant",
+        game: "skippingStones",
+      };
+      res.status(404).json({
+        ...noGameFoundForContesant,
+      });
       return;
     }
 
-    const score = skippingStonesScore.score;
-    res.status(200).json({ score });
+    const { score, did_pass } = skippingStonesScore;
+    res.status(200).json({ score, didPass: did_pass });
   } catch (e) {
     console.error(e, "error");
     res.status(500).json({});
@@ -160,13 +168,12 @@ export const getSkippingStonesScoreEndpoint = async (
 };
 
 function getScoreByContestant(_contestant: number) {
-  const getScorePromise = new Promise<{ score: number } | undefined>(function (
-    resolve,
-    reject
-  ) {
+  const getScorePromise = new Promise<
+    { score: number; did_pass: boolean } | undefined
+  >(function (resolve, reject) {
     const getScoreQuery = `
   SELECT
-    score
+    score,did_pass
   FROM
     skipping_stones
   WHERE
@@ -177,7 +184,7 @@ function getScoreByContestant(_contestant: number) {
         reject(err);
       }
       if (result.length) {
-        resolve({ score: result[0].score });
+        resolve({ score: result[0].score, did_pass: result[0].did_pass });
       } else resolve(undefined);
     });
   });
@@ -327,7 +334,7 @@ export async function startSkippingStones(
   next: NextFunction
 ) {
   try {
-    const contestant: string = req.body.contestant;
+    const contestant = Number(req.body.contestant);
     const userAddress: string = req.body.userAddress;
 
     const createSkippingStonesTablesPromise =
@@ -335,60 +342,34 @@ export async function startSkippingStones(
 
     await createSkippingStonesTablesPromise;
 
-    const getSkippingStonesGameQuery = `
-    SELECT
-      *
-    FROM
-      skipping_stones
-    WHERE
-      user_address = ? AND 
-      contestant = ?
-      `;
+    const score = await getScoreByContestant(contestant);
+    if (score !== undefined)
+      return res.status(400).json({ message: "contestant has already played" });
+
+    const newSkippingStoneGameObj = {
+      user_address: userAddress,
+      contestant: contestant,
+      is_skipping_stones_running: 1,
+      score: 0,
+    };
+    const createNewSkippingStoneQuery = `INSERT INTO skipping_stones SET ?`;
 
     connection.query(
-      getSkippingStonesGameQuery,
-      [userAddress, contestant],
-      function (err, result: any[]) {
-        if (err) {
-          console.error(err, "error getting previous skipping stones games");
-          res.status(500).json({ error: err });
-          return;
-        } else {
-          if (result) {
-            const areNoGamesByUserContestant = !result.length;
-            if (areNoGamesByUserContestant) {
-              const newSkippingStoneGameObj = {
-                user_address: userAddress,
-                contestant: contestant,
-                is_skipping_stones_running: 1,
-                score: 0,
-              };
+      createNewSkippingStoneQuery,
+      newSkippingStoneGameObj,
+      async (error, results, fields) => {
+        if (results) {
+          const insertedId = results.insertId;
+          const addCardResult = await getAddCardPromise(insertedId);
 
-              // const createNewSkippingStoneQuery = `INSERT INTO skipping_stones (user_address, contestant, is_skipping_stones_running, did_pass) VALUES ?`;
-              const createNewSkippingStoneQuery = `INSERT INTO skipping_stones SET ?`;
-
-              connection.query(
-                createNewSkippingStoneQuery,
-                newSkippingStoneGameObj,
-                async (error, results, fields) => {
-                  if (results) {
-                    const insertedId = results.insertId;
-                    const addCardResult = await getAddCardPromise(insertedId);
-
-                    if (Array.isArray(addCardResult)) {
-                      const lastCard =
-                        addCardResult[addCardResult.length - 1].card_number;
-                      res.status(200).json({ insertedId, lastCard });
-                    } else throw "addding card errored";
-                  } else if (error) {
-                    console.error(error, "error creating new skipping stones");
-                    res.status(400).json({ error });
-                  }
-                }
-              );
-            }
-          }
-          return;
+          if (Array.isArray(addCardResult)) {
+            const lastCard =
+              addCardResult[addCardResult.length - 1].card_number;
+            res.status(200).json({ insertedId, lastCard });
+          } else throw "addding card errored";
+        } else if (error) {
+          console.error(error, "error creating new skipping stones");
+          res.status(400).json({ error });
         }
       }
     );
@@ -487,13 +468,12 @@ export async function getAllDidPass(
 }
 
 function getAllDidPassRecordsPromise() {
-  const getAllDidPassRecordsPromise = new Promise<any[]>(function (
-    resolve,
-    reject
-  ) {
+  const getAllDidPassRecordsPromise = new Promise<
+    CompletedSkippingStonesRecord[]
+  >(function (resolve, reject) {
     const getDidPass = `
   SELECT
-    did_pass, user_address, contestant
+    did_pass, user_address, contestant, score
   FROM
     skipping_stones
     `;

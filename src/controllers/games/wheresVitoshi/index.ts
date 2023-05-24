@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { wheresVitoshi } from "./model";
 import { isWheresVitoshiGuessReq } from "../../../types/wheresVitoshi";
+import { NoGameForContestant } from "../../../types/error";
 
 export async function test(req: Request, res: Response, next: NextFunction) {
   try {
@@ -104,10 +105,15 @@ export async function getUserScore(
       Number(contestant)
     );
     if (!userScore) {
-      res.status(400).json({ message: "no game by contestant" });
+      const noGameFoundForContestant: NoGameForContestant = {
+        message: "no game found for contestant",
+        game: "wheresVitoshi",
+      };
+      res.status(404).json({ ...noGameFoundForContestant });
       return;
     }
-    res.status(200).json({ score: userScore.guesses });
+    const { guesses, play_time } = userScore;
+    res.status(200).json({ guesses, playTime: play_time });
   } catch {
     res.status(500).json({ message: "error getting wheres vitoshi userScore" });
   }

@@ -1,6 +1,6 @@
-import { Alchemy, Network, OwnedNftsResponse } from "alchemy-sdk";
+import { Alchemy, Network, OwnedNft, OwnedNftsResponse } from "alchemy-sdk";
 import { env_Vars } from "../../config/config";
-import { AlchemyNft, VitoshiNft, isAlchemyNft } from "../../types/nfts";
+import { VitoshiNft } from "../../types/nfts";
 
 const testContract = {
   network: Network.ETH_SEPOLIA,
@@ -24,37 +24,42 @@ const alchemy = new Alchemy(alchemyConfig);
 
 // Fetch all Vitoshi nfts owned by the user, even the ones that were eliminated
 const model_getRawUserNfts = async (userAddress: string) => {
-  return await alchemy.nft.getNftsForOwner(userAddress, {
-    contractAddresses: [testContract.address],
-  });
+  const alchemyGetNftsResponse = await alchemy.nft.getNftsForOwner(
+    userAddress,
+    {
+      contractAddresses: [testContract.address],
+      tokenUriTimeoutInMs: 10000,
+    }
+  );
+  return alchemyGetNftsResponse.ownedNfts;
 };
 
 function addCompetingStatus(
-  userNftsRaw: OwnedNftsResponse,
+  userNftsRaw: OwnedNft[],
   shouldIncludeEliminated: boolean
 ) {
   const userNfts: VitoshiNft[] = [];
 
-  userNftsRaw.ownedNfts.forEach((nft) => {
-    if (isAlchemyNft(nft)) {
-      let isNftCompeting: boolean = false;
-      const competingStatusVal = model_getNftStatus(nft);
-      if (competingStatusVal === "Competing") isNftCompeting = true;
+  userNftsRaw.forEach((nft) => {
+    let isNftCompeting: boolean = false;
+    const competingStatusVal = model_getNftStatus(nft);
+    if (competingStatusVal === "Competing") isNftCompeting = true;
 
-      if (shouldIncludeEliminated || isNftCompeting)
-        userNfts.push({
-          tokenId: Number(nft.tokenId),
-          name: nft.rawMetadata.name || "no name found",
-          image: nft.media[0].raw || "no image found",
-          isCompeting: isNftCompeting,
-        });
-    }
+    if (shouldIncludeEliminated || isNftCompeting)
+      userNfts.push({
+        tokenId: Number(nft.tokenId),
+        name: nft.rawMetadata?.name || "no name found",
+        image: nft.media[0]?.raw || "no image found",
+        isCompeting: isNftCompeting,
+      });
   });
   return userNfts;
 }
 
-function model_getNftStatus(nft: AlchemyNft): string | undefined {
+function model_getNftStatus(nft: OwnedNft): string | undefined {
+  if (nft.rawMetadata === undefined) return;
   const attributes = nft.rawMetadata.attributes;
+  if (attributes === undefined) return;
   const statusAttribute = attributes.find(
     (attr) => attr.trait_type === "Status"
   );
@@ -74,21 +79,27 @@ async function model_getAllUserNfts(
 }
 
 // two checks. 1. Does user own nft 2. Is nft status 'competing'
-async function doesUserOwnValidContestant(
+export async function doesUserOwnValidContestant(
   _contestant: number,
   _userAddress: string
 ): Promise<boolean> {
   const rawNfts = await model_getRawUserNfts(_userAddress);
-  rawNfts.ownedNfts.forEach((nft) => {
-    if (isAlchemyNft(nft)) {
-      const competingStatusVal = model_getNftStatus(nft);
-      if (
-        competingStatusVal === "Competing" &&
-        Number(nft.tokenId) === _contestant
-      )
-        return true;
-    }
-  });
+
+  console.log("_contestant:", _contestant);
+  console.log("_userAddress:", _userAddress);
+
+  const rawNftsArrLength = rawNfts.length;
+  for (let i = 0; i < rawNftsArrLength; i++) {
+    const nft = rawNfts[i];
+    const competingStatusVal = model_getNftStatus(nft);
+
+    if (
+      competingStatusVal === "Competing" &&
+      Number(nft.tokenId) === _contestant
+    )
+      return true;
+  }
+
   return false;
 }
 
