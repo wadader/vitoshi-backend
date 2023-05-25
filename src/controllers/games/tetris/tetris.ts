@@ -5,7 +5,7 @@ import { userDisconnectTimerMap } from "../../../app";
 import { connection } from "../../../database/database";
 
 import {
-  basePayloadI,
+  userPayloadI,
   CompletedTetrisRecord,
   scoreAddedType,
   scoredPayloadI,
@@ -20,7 +20,7 @@ const addScoreFromRowsClearedGuard = (_: any): never => {
 };
 
 const startTetris = async (
-  startTetrisPayload: basePayloadI,
+  startTetrisPayload: userPayloadI,
   socket: Socket
 ) => {
   try {
@@ -98,33 +98,91 @@ export const getTetrisScoreEndpoint = async (
 };
 
 export const getCompletedTetrisData = (req: Request, res: Response) => {
-  const query = `
+  try {
+    createTetrisTableIfNotExists();
+
+    // Get the userAddress from the query parameters
+    const userAddress = req.query.userAddress as string;
+
+    // SQL query to retrieve completed tetris data
+    const query = `
     SELECT user_address, contestant, play_time, total_score
     FROM tetris
     WHERE is_tetris_running = false
       AND end_time IS NOT NULL
       AND play_time IS NOT NULL
       AND total_score IS NOT NULL
+    ORDER BY
+      total_score DESC,play_time ASC
   `;
 
-  connection.query(
-    query,
-    (error: MysqlError, results: CompletedTetrisRecord[]) => {
-      if (error) {
-        // Handle the error appropriately, e.g., send an error response
-        console.error("Error retrieving completed tetris data:", error);
-        res
-          .status(500)
-          .json({ error: "Failed to retrieve completed tetris data" });
-      } else {
-        // Send the retrieved data as the response
-        res.status(200).json(results);
+    // Execute the query to retrieve all completed tetris data
+    connection.query(
+      query,
+      (error: MysqlError, results: CompletedTetrisRecord[]) => {
+        if (error) {
+          throw error;
+        } else {
+          // If userAddress is provided, execute the second query to retrieve filtered tetris data
+          if (userAddress) {
+            // SQL query to retrieve filtered tetris data based on userAddress
+            const filteredQuery = `
+            SELECT user_address, contestant, play_time, total_score
+            FROM tetris
+            WHERE is_tetris_running = false
+              AND end_time IS NOT NULL
+              AND play_time IS NOT NULL
+              AND total_score IS NOT NULL
+              AND user_address = ?
+            ORDER BY
+              total_score DESC,play_time ASC
+          `;
+
+            // Execute the query to retrieve filtered tetris data
+            connection.query(
+              filteredQuery,
+              [userAddress],
+              (filteredError, filteredResults: CompletedTetrisRecord[]) => {
+                if (filteredError) {
+                  console.error(
+                    "Error retrieving filtered tetris data:",
+                    filteredError
+                  );
+                  res
+                    .status(500)
+                    .json({ error: "Failed to retrieve filtered tetris data" });
+                } else {
+                  // Create the response object with both arrays
+                  const response = {
+                    allRecords: results,
+                    userRecords: filteredResults,
+                  };
+
+                  // Send the response as JSON
+                  res.status(200).json(response);
+                }
+              }
+            );
+          } else {
+            // If userAddress is not provided, send only the allRecords array
+            const response = {
+              allRecords: results,
+            };
+
+            res.status(200).json(response);
+          }
+        }
       }
-    }
-  );
+    );
+  } catch (e) {
+    console.error("error-getCompletedTetrisData:", e);
+    res
+      .status(500)
+      .json({ message: "error getting tetris games records. Try again later" });
+  }
 };
 
-const endTetris = async (endTetrisPayload: basePayloadI, socket: Socket) => {
+const endTetris = async (endTetrisPayload: userPayloadI, socket: Socket) => {
   try {
     const contestant = endTetrisPayload.contestant;
     const user_address = endTetrisPayload.userAddress;
@@ -496,7 +554,7 @@ const setUserTetrisTimeOutTimers = async (
   _userAddress: string,
   _contestant: number,
   socket: Socket,
-  startTetrisPayload: basePayloadI
+  startTetrisPayload: userPayloadI
 ) => {
   timeoutGeneratedAfterXSeconds = timeoutGeneratedAfterXSeconds * 1000;
   timeoutDroppedAfterYSeconds = timeoutDroppedAfterYSeconds * 1000;
@@ -534,11 +592,10 @@ const setUserTetrisTimeOutTimers = async (
 };
 
 const newPuzzlePieceGenerated = async (
-  newPuzzlePieceGeneratedPayload: basePayloadI
+  newPuzzlePieceGeneratedPayload: userPayloadI
 ) => {
   try {
-    const contestant = newPuzzlePieceGeneratedPayload.contestant;
-    const userAddress = newPuzzlePieceGeneratedPayload.userAddress;
+    const { contestant, userAddress } = newPuzzlePieceGeneratedPayload;
 
     getIsTetrisRunning(userAddress, contestant)
       .then((isTetrisRunning) => {
@@ -551,13 +608,13 @@ const newPuzzlePieceGenerated = async (
 
         puzzleGeneratedTimer?.refresh();
       })
-      .catch((e) => console.error(e, "error-newPuzzlePieceGenerated"));
+      .catch((e) => console.error("error-newPuzzlePieceGenerated:", e));
   } catch (e) {
     console.error(e, "error-newPuzzlePieceGenerated ");
   }
 };
 
-const registerFourthPuzzleDrop = (dropPayload: basePayloadI) => {
+const registerFourthPuzzleDrop = (dropPayload: userPayloadI) => {
   try {
     const userAddress = dropPayload.userAddress;
     const contestant = dropPayload.contestant;

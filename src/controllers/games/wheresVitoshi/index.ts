@@ -1,15 +1,10 @@
 import { NextFunction, Request, Response } from "express";
 import { wheresVitoshi } from "./model";
-import { isWheresVitoshiGuessReq } from "../../../types/wheresVitoshi";
+import {
+  CompletedWheresVitoshiRecord,
+  isWheresVitoshiGuessReq,
+} from "../../../types/wheresVitoshi";
 import { NoGameForContestant } from "../../../types/error";
-
-export async function test(req: Request, res: Response, next: NextFunction) {
-  try {
-    res.json({ test: ["1", "2"] });
-  } catch (e) {
-    res.status(500).json(e);
-  }
-}
 
 export async function startWheresVitoshi(
   req: Request,
@@ -81,9 +76,34 @@ export async function getAllCompletedGames(
   next: NextFunction
 ) {
   try {
+    await wheresVitoshi.createTable();
+    // Get the userAddress from the query parameters
+    const userAddress = req.query.userAddress as string;
+
     const completedGames = await wheresVitoshi.getAllCompletedGames();
-    res.status(200).json(completedGames);
-  } catch {
+
+    let userGames: CompletedWheresVitoshiRecord[] = [];
+
+    // If userAddress is provided, retrieve the filtered records
+    if (userAddress) {
+      userGames = await wheresVitoshi.getCompletedGamesByUserAddress(
+        userAddress
+      );
+    }
+
+    // Create the response object with both arrays
+    const response = userAddress
+      ? {
+          allRecords: completedGames,
+          userRecords: userGames,
+        }
+      : {
+          allRecords: completedGames,
+        };
+
+    res.status(200).json(response);
+  } catch (e) {
+    console.error("wheresVitoshi-getAllCompletedGames-error:", e);
     res.status(500).json({ message: "error getting wheres vitoshi scores" });
   }
 }

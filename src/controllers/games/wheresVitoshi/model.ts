@@ -86,6 +86,33 @@ class wheresVitoshiClass {
     return getAllCompletedGamesPromise;
   }
 
+  async getCompletedGamesByUserAddress(userAddress: string) {
+    const getCompletedGamesPromise = new Promise<CompletedWheresVitoshiRecord[]>(function (resolve, reject) {
+      const getCompletedGamesQuery = `
+        SELECT
+          user_address, contestant, play_time, guesses
+        FROM
+          wheres_vitoshi
+        WHERE
+          play_time IS NOT NULL
+          AND user_address = ?
+        ORDER BY
+          play_time ASC;
+      `;
+  
+      connection.query(getCompletedGamesQuery, [userAddress], function (err, result) {
+        if (err) {
+          reject(err);
+        } else {
+          resolve(result);
+        }
+      });
+    });
+  
+    return getCompletedGamesPromise;
+  }
+  
+
   async abandonGame(userAddress: string, contestant: number): Promise<void> {
     const isGameRunning = this.getIsGameRunningByUser(userAddress, contestant);
     if (!isGameRunning) return;

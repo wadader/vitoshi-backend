@@ -7,6 +7,6 @@ import {
 const tetrisRouter = express.Router();
 
 tetrisRouter.get("/score", getTetrisScoreEndpoint);
-tetrisRouter.get("/score-all", getCompletedTetrisData);
+tetrisRouter.get("/all-scores", getCompletedTetrisData);
 
 export { tetrisRouter };
