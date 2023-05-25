@@ -12,6 +12,8 @@ import { verifyNftOwnership } from "../middleware/nft/verifyNftOwnership";
 const pairsRouter = express.Router();
 
 pairsRouter.get("/score", getPairsScoreEndpoint);
+
+// * get all scores route for each game returns an array of the corresponding score objects
 pairsRouter.get("/score-all", getAllCompletedGames);
 pairsRouter.post("/pairs", verifyUser, verifyNftOwnership, handleStartPairs);
 pairsRouter.patch("/zone", verifyUser, handleClickZone);
