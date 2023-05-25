@@ -82,7 +82,7 @@ export async function getAllCompletedGames(
 ) {
   try {
     const completedGames = await wheresVitoshi.getAllCompletedGames();
-    res.status(200).json({ completedGames });
+    res.status(200).json(completedGames);
   } catch {
     res.status(500).json({ message: "error getting wheres vitoshi scores" });
   }

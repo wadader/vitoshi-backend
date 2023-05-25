@@ -6,12 +6,14 @@ import { connection } from "../../../database/database";
 
 import {
   basePayloadI,
+  CompletedTetrisRecord,
   scoreAddedType,
   scoredPayloadI,
   scoreToAddEnum,
 } from "../../../types/tetris";
 import { env_Vars } from "../../../config/config";
 import { NoGameForContestant } from "../../../types/error";
+import { MysqlError } from "mysql";
 
 const addScoreFromRowsClearedGuard = (_: any): never => {
   throw new Error("Invalid Score");
@@ -93,6 +95,33 @@ export const getTetrisScoreEndpoint = async (
     console.log(e, "error");
     res.status(500).json({});
   }
+};
+
+export const getCompletedTetrisData = (req: Request, res: Response) => {
+  const query = `
+    SELECT user_address, contestant, play_time, total_score
+    FROM tetris
+    WHERE is_tetris_running = false
+      AND end_time IS NOT NULL
+      AND play_time IS NOT NULL
+      AND total_score IS NOT NULL
+  `;
+
+  connection.query(
+    query,
+    (error: MysqlError, results: CompletedTetrisRecord[]) => {
+      if (error) {
+        // Handle the error appropriately, e.g., send an error response
+        console.error("Error retrieving completed tetris data:", error);
+        res
+          .status(500)
+          .json({ error: "Failed to retrieve completed tetris data" });
+      } else {
+        // Send the retrieved data as the response
+        res.status(200).json(results);
+      }
+    }
+  );
 };
 
 const endTetris = async (endTetrisPayload: basePayloadI, socket: Socket) => {

@@ -19,3 +19,9 @@ export enum scoreToAddEnum {
   fourRowsCleared = 1200,
 }
 
+export interface CompletedTetrisRecord {
+  user_address: string;
+  contestant: number;
+  play_time: number;
+  total_score: number;
+}

@@ -3,6 +3,7 @@ import {
   WheresVitoshiRecord,
   WheresVitoshiGuessReq,
   User,
+  CompletedWheresVitoshiRecord,
 } from "../../../types/wheresVitoshi";
 import { Img } from "./Image";
 
@@ -63,12 +64,7 @@ class wheresVitoshiClass {
 
   async getAllCompletedGames() {
     const getAllCompletedGamesPromise = new Promise<
-      {
-        user_address: string;
-        contestant: number;
-        play_time: bigint;
-        guesses: number;
-      }[]
+      CompletedWheresVitoshiRecord[]
     >(function (resolve, reject) {
       const getDidPass = `
     SELECT

@@ -252,8 +252,8 @@ export const getAllCompletedGames = (req: Request, res: Response) => {
     FROM pairs
     WHERE is_pairs_running = 0
       AND (end_time IS NOT NULL
-      OR play_time IS NOT NULL
-      OR times_clicked IS NOT NULL)
+      AND play_time IS NOT NULL
+      AND times_clicked IS NOT NULL)
   `;
 
   connection.query(
