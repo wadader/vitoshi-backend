@@ -72,25 +72,24 @@ export const getTetrisScoreEndpoint = async (
 ) => {
   try {
     createTetrisTableIfNotExists();
-    const userAddress = req.query.userAddress;
     const contestant = req.query.contestant;
 
-    if (userAddress && contestant !== undefined && contestant !== null) {
-      const tetrisGameScore = await getTetrisGameScoreForContestant(
-        Number(contestant)
-      );
+    if (contestant === undefined || contestant === null)
+      return res.status(400).json({ message: "contestant missing" });
+    const tetrisGameScore = await getTetrisGameScoreForContestant(
+      Number(contestant)
+    );
 
-      if (!tetrisGameScore) {
-        const noGameFoundForContestant: NoGameForContestant = {
-          message: "no game found for contestant",
-          game: "tetris",
-        };
-        res.status(404).json({ ...noGameFoundForContestant });
-        return;
-      }
-
-      res.status(200).json({ score: tetrisGameScore.total_score });
+    if (!tetrisGameScore) {
+      const noGameFoundForContestant: NoGameForContestant = {
+        message: "no game found for contestant",
+        game: "tetris",
+      };
+      res.status(404).json({ ...noGameFoundForContestant });
+      return;
     }
+
+    res.status(200).json({ score: tetrisGameScore.total_score });
   } catch (e) {
     console.log(e, "error");
     res.status(500).json({});
