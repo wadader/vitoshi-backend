@@ -458,9 +458,32 @@ export async function getAllDidPass(
   next: NextFunction
 ) {
   try {
+    // Get the userAddress from the query parameters
+    const userAddress = req.query.userAddress as string;
+
+    // Retrieve all did pass records
     const allDidPassRecords = await getAllDidPassRecordsPromise();
 
-    res.json({ allDidPassRecords });
+    // Initialize an empty array for userRecords
+    let userRecords: CompletedSkippingStonesRecord[] = [];
+
+    // If userAddress is provided, retrieve the filtered records
+    if (userAddress) {
+      userRecords = await getUserDidPassRecordsPromise(userAddress);
+    }
+
+    // Create the response object with both arrays
+    const response = userAddress
+      ? {
+          allRecords: allDidPassRecords,
+          userRecords: userRecords,
+        }
+      : {
+          allRecords: allDidPassRecords,
+        };
+
+    // Send the response as JSON
+    res.json(response);
   } catch (e) {
     console.error(e, getAllDidPass);
     res.status(500).json({ error: "error getting records" });
@@ -468,23 +491,53 @@ export async function getAllDidPass(
 }
 
 function getAllDidPassRecordsPromise() {
-  const getAllDidPassRecordsPromise = new Promise<
-    CompletedSkippingStonesRecord[]
-  >(function (resolve, reject) {
+  return new Promise<CompletedSkippingStonesRecord[]>(function (
+    resolve,
+    reject
+  ) {
     const getDidPass = `
-  SELECT
-    did_pass, user_address, contestant, score
-  FROM
-    skipping_stones
+      SELECT
+        did_pass, user_address, contestant, score
+      FROM
+        skipping_stones
+      ORDER BY
+        did_pass DESC, score DESC
     `;
 
     connection.query(getDidPass, function (err, result) {
       if (err) {
         reject(err);
-      } else resolve(result);
+      } else {
+        resolve(result);
+      }
     });
   });
-  return getAllDidPassRecordsPromise;
+}
+
+function getUserDidPassRecordsPromise(userAddress: string) {
+  return new Promise<CompletedSkippingStonesRecord[]>(function (
+    resolve,
+    reject
+  ) {
+    const getUserDidPass = `
+      SELECT
+        did_pass, user_address, contestant, score
+      FROM
+        skipping_stones
+      WHERE
+        user_address = ?
+      ORDER BY
+        did_pass DESC, score DESC
+    `;
+
+    connection.query(getUserDidPass, [userAddress], function (err, result) {
+      if (err) {
+        reject(err);
+      } else {
+        resolve(result);
+      }
+    });
+  });
 }
 
 // app.get("/lastCard", (_, res) => {

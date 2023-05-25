@@ -152,14 +152,92 @@ export const getAllScores = async (
   try {
     createSliderTableIfNotExists();
 
-    const allSliderScores = await getAllSliderScoresFunc();
-    console.log("allSliderScores:", allSliderScores);
+    // Get the userAddress from the query parameters
+    const userAddress = req.query.userAddress as string;
 
-    res.status(200).json(allSliderScores);
+    // Retrieve all slider game scores
+    const allSliderScores = await getAllSliderScoresFunc();
+
+    let userRecords: CompletedSliderRecord[] = [];
+
+    // If userAddress is provided, retrieve the filtered records
+    if (userAddress) {
+      userRecords = await getUserSliderScoresFunc(userAddress);
+    }
+
+    // Create the response object with both arrays
+    const response = userAddress
+      ? {
+          allRecords: allSliderScores,
+          userRecords: userRecords,
+        }
+      : {
+          allRecords: allSliderScores,
+        };
+
+    res.status(200).json(response);
   } catch (e) {
     console.error("getAllScores-error:", e);
-    res.status(500);
+    res.status(500).json({ error: "error getting scores" });
   }
+};
+
+const getAllSliderScoresFunc = async () => {
+  const getSliderGameScorePromise = new Promise<CompletedSliderRecord[]>(
+    function (resolve, reject) {
+      const getAllScoresQuery = `
+        SELECT 
+          times_clicked, play_time, user_address, contestant
+        FROM
+          slider
+        WHERE
+          play_time IS NOT NULL`;
+
+      connection.query(getAllScoresQuery, function (err, result) {
+        if (err) {
+          console.error(err, "getSliderScore err");
+          reject(err);
+        } else {
+          resolve(result);
+        }
+      });
+    }
+  );
+
+  const sliderGameScore = await getSliderGameScorePromise;
+  return sliderGameScore;
+};
+
+const getUserSliderScoresFunc = async (userAddress: string) => {
+  const getUserSliderScoresPromise = new Promise<CompletedSliderRecord[]>(
+    function (resolve, reject) {
+      const getUserScoresQuery = `
+        SELECT 
+          times_clicked, play_time, user_address, contestant
+        FROM
+          slider
+        WHERE
+          play_time IS NOT NULL
+        AND
+          user_address = ?`;
+
+      connection.query(
+        getUserScoresQuery,
+        [userAddress],
+        function (err, result) {
+          if (err) {
+            console.error(err, "getUserSliderScores err");
+            reject(err);
+          } else {
+            resolve(result);
+          }
+        }
+      );
+    }
+  );
+
+  const userSliderScores = await getUserSliderScoresPromise;
+  return userSliderScores;
 };
 
 export const abandonSliderGameEndpoint = async (
@@ -220,33 +298,6 @@ const abandonSliderGame = async (_userAddress: string, _contestant: number) => {
   } else {
     return false;
   }
-};
-
-const getAllSliderScoresFunc = async () => {
-  const getSliderGameScorePromise = new Promise<CompletedSliderRecord[]>(
-    function (resolve, reject) {
-      const getAllScoressQuery = `
-      SELECT 
-        times_clicked, play_time, user_address, contestant
-      FROM
-        slider
-      WHERE
-        play_time IS NOT NULL`;
-
-      connection.query(getAllScoressQuery, function (err, result) {
-        if (err) {
-          console.error(err, "getSliderScore err");
-          reject(err);
-        }
-        if (result) {
-          resolve(result);
-        }
-      });
-    }
-  );
-
-  const sliderGameScore = await getSliderGameScorePromise;
-  return sliderGameScore;
 };
 
 const getContestantScore = async (_contestant: number) => {

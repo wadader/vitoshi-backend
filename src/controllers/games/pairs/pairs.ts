@@ -247,31 +247,87 @@ export const abandonGameEndpoint = async (
 };
 
 export const getAllCompletedGames = (req: Request, res: Response) => {
-  const query = `
-    SELECT user_address, contestant, play_time, times_clicked
-    FROM pairs
-    WHERE is_pairs_running = 0
+  // Get the userAddress from the query parameters
+  const userAddress = req.query.userAddress as string;
+
+  // SQL query to retrieve all completed games
+  const allQuery = `
+    SELECT
+      user_address, contestant, play_time, times_clicked
+    FROM
+      pairs
+    WHERE
+      is_pairs_running = 0
       AND (end_time IS NOT NULL
       AND play_time IS NOT NULL
       AND times_clicked IS NOT NULL)
+    ORDER BY
+      play_time ASC, times_clicked ASC
   `;
 
+  // SQL query to retrieve filtered completed games based on userAddress
+  const filteredQuery = `
+    SELECT user_address, contestant, play_time, times_clicked
+    FROM pairs
+    WHERE
+      is_pairs_running = 0
+      AND (end_time IS NOT NULL
+      AND play_time IS NOT NULL
+      AND times_clicked IS NOT NULL)
+      AND user_address = ?
+    ORDER BY
+      play_time ASC, times_clicked ASC
+  `;
+
+  // Execute the first query to get all completed games
   connection.query(
-    query,
-    (error: MysqlError, resultsArray: CompletedPairsRecord[]) => {
-      if (error) {
-        // Handle the error appropriately, e.g., send an error response
-        console.error("Error retrieving completed pairs data:", error);
+    allQuery,
+    (allError: MysqlError, allResultsArray: CompletedPairsRecord[]) => {
+      if (allError) {
+        console.error("Error retrieving all completed pairs data:", allError);
         res
           .status(500)
-          .json({ error: "Failed to retrieve completed pairs data" });
+          .json({ error: "Failed to retrieve all completed pairs data" });
       } else {
-        // Send the retrieved data as the response
-        res.status(200).json(resultsArray);
+        // If userAddress is provided, execute the second query to get filtered completed games
+        if (userAddress) {
+          connection.query(
+            filteredQuery,
+            [userAddress],
+            (filteredError, filteredResultsArray: CompletedPairsRecord[]) => {
+              if (filteredError) {
+                console.error(
+                  "Error retrieving filtered completed pairs data:",
+                  filteredError
+                );
+                res.status(500).json({
+                  error: "Failed to retrieve filtered completed pairs data",
+                });
+              } else {
+                // Create the response object with both arrays
+                const response = {
+                  allRecords: allResultsArray,
+                  userRecords: filteredResultsArray,
+                };
+
+                // Send the response as JSON
+                res.status(200).json(response);
+              }
+            }
+          );
+        } else {
+          // If userAddress is not provided, send only the allResults array
+          const response = {
+            allRecords: allResultsArray,
+          };
+
+          res.status(200).json(response);
+        }
       }
     }
   );
 };
+
 const getPairsPlayTimeAndClicks = async (_contestant: number) => {
   const getPairsGameScorePromise = new Promise<
     [{ times_clicked: number; play_time: number | null }]

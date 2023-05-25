@@ -5,7 +5,7 @@ export interface scoredPayloadI {
   rowsCleared: number;
 }
 
-export interface basePayloadI {
+export interface userPayloadI {
   contestant: number;
   userAddress: string;
 }
