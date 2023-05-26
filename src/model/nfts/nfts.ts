@@ -79,14 +79,11 @@ async function model_getAllUserNfts(
 }
 
 // two checks. 1. Does user own nft 2. Is nft status 'competing'
-export async function doesUserOwnValidContestant(
+export async function getDoesUserOwnValidContestant(
   _contestant: number,
   _userAddress: string
 ): Promise<boolean> {
   const rawNfts = await model_getRawUserNfts(_userAddress);
-
-  console.log("_contestant:", _contestant);
-  console.log("_userAddress:", _userAddress);
 
   const rawNftsArrLength = rawNfts.length;
   for (let i = 0; i < rawNftsArrLength; i++) {

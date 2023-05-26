@@ -1,13 +1,17 @@
-export interface scoredPayloadI {
-  contestant: number;
-  userAddress: string;
+export interface TetrisTimeouts {
+  timeoutGeneratedAfterXSeconds: number;
+  timeoutDroppedAfterYSeconds: number;
+  gameTotalTimeInSeconds: number;
+}
+
+export interface ScorePayload {
   userTetrisGameId: number;
   rowsCleared: number;
 }
 
-export interface userPayloadI {
-  contestant: number;
-  userAddress: string;
+export interface SocketUserDetails {
+  contestant: number | undefined;
+  userAddress: string | undefined;
 }
 
 export type scoreAddedType = 40 | 100 | 300 | 1200;

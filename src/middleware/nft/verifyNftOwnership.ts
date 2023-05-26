@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { doesUserOwnValidContestant as getDoesUserOwnValidContestant } from "../../model/nfts/nfts";
+import { getDoesUserOwnValidContestant } from "../../model/nfts/nfts";
 
 export async function verifyNftOwnership(
   req: Request,

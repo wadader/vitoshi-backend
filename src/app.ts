@@ -1,4 +1,4 @@
-import express from "express";
+import express, { NextFunction } from "express";
 import { Request, Response } from "express";
 import cors from "cors";
 import SimpleCrypto from "simple-crypto-js";
@@ -22,6 +22,9 @@ import {
   getUser,
 } from "./middleware/authentication/thirdwebAuth";
 import { nftRouter } from "./routes/nft_route";
+import { getDoesUserOwnValidContestant } from "./model/nfts/nfts";
+import { ClientToServerEvents, ExtendedSocket } from "./types/socket";
+import { DefaultEventsMap } from "socket.io/dist/typed-events";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -53,16 +56,6 @@ app.use("/api/wheresVitoshi", wheresVitoshiRouter);
 app.use("/api/nft", nftRouter);
 app.use("/api/auth", authRouter);
 
-app.get("/api/secret", async (req, res) => {
-  console.log("secret-req:", req);
-  const user = await getUser(req);
-
-  return res.status(200).json({
-    message: "This is a secret... don't tell anyone.",
-    user,
-  });
-});
-
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");
   res.status(400).json({ status: "404" });
@@ -75,82 +68,83 @@ export const server = app.listen(PORT, () => {
   console.log("f8 Backend v1");
 });
 
-export const io = new Server(server, {
-  cors: {
-    //  origin: ["https://vitoshisgames.com"],
-    origin: "*",
-  },
+export const io = new Server<
+  ClientToServerEvents,
+  DefaultEventsMap,
+  DefaultEventsMap
+>(server, {
+  cors: corsOptions,
 });
 
-interface extendedSocket extends Socket {
-  userAddress?: string;
-  contestant?: number;
-}
+let isSocketUserAuthenticated = new Map<string, boolean>();
 
 //Tetris decrypt value from front-end
 const tetrisCrypto = new SimpleCrypto(env_Vars.Game.TETRIS_KEY);
 
-// socket authentication middleware
-io.use(async (socket: extendedSocket, next) => {
+io.engine.use(authMiddleware);
+
+io.engine.use((req: Request, res: Response, expressNext: NextFunction) => {
   try {
-    const userKeyEncrypted = socket.handshake.auth.userKey;
+    getUser(req)
+      .then((user) => {
+        console.log("user:", user);
+        if (!user) {
+          const err: ErrorI = new Error("User not verified");
+          return expressNext(err);
+        }
 
-    const userKey = tetrisCrypto.decrypt(userKeyEncrypted);
-    const userAddress = socket.handshake.auth.userAddress;
-    const contestant = socket.handshake.auth.contestant;
+        // io.use(async (socket: ExtendedSocket, socketNext) => {
+        //   try {
+        //     const contestant = socket.handshake.auth.contestant;
 
-    if (
-      userKey === undefined ||
-      userAddress === undefined ||
-      contestant === undefined
-    ) {
-      const authErr = new Error("auth incomplete");
-      next(authErr);
-      return;
-    }
+        //     console.log("contestant:", contestant);
 
-    const getUserKeyForAddressPromise = new Promise<[{ userKey: string }]>(
-      function (resolve, reject) {
-        connection.query(
-          "SELECT userKey from users WHERE userAddress = ?",
-          [userAddress],
-          function (error, results, fields) {
-            if (error) {
-              reject(error);
-            } else {
-              resolve(results);
-            }
-          }
-        );
-      }
-    );
-    const getUserKeyForAddress = await getUserKeyForAddressPromise;
+        //     const isUserNftInvalid = !(await getDoesUserOwnValidContestant(
+        //       Number(contestant),
+        //       user.address
+        //     ));
 
-    const fetchedKey =
-      getUserKeyForAddress.length && getUserKeyForAddress[0].userKey;
+        //     console.log("isUserNftInvalid:", isUserNftInvalid);
+        //     if (isUserNftInvalid) {
+        //       const err: ErrorI = new Error("User does not have valid nft");
+        //       socketNext(err);
+        //       socket.disconnect(true);
+        //     }
 
-    console.log(fetchedKey, "fetchedKey");
+        //     socket.userAddress = user.address;
+        //     socket.contestant = contestant;
+        //     socketNext();
+        //   } catch (e) {
+        //     console.error("error setting socket address:", e);
+        //     const authErr = new Error("error setting socket address");
+        //     socketNext(authErr);
+        //   }
+        // });
+      })
+      .catch((error) => {
+        throw error;
+      });
 
-    if (fetchedKey === userKey) {
-      console.log("authenticated");
-      if (!socket.userAddress) socket.userAddress = userAddress;
-      next();
-    } else {
-      const err: ErrorI = new Error("User not verified");
-      return next(err);
-    }
-  } catch (err) {
-    console.log(err, "authorizing socket error");
+    expressNext();
+  } catch (e) {
+    console.error("socket auth error:", e);
     const authErr = new Error("authorizing socket error");
-    next(authErr);
+
+    expressNext(authErr);
   }
 });
 
 export const userDisconnectTimerMap = new Map<string, NodeJS.Timeout>();
 
-const onConnection = (socket: Socket) => {
-  const user_address = socket.handshake.auth.userAddress;
-  const contestant = socket.handshake.auth.contestant;
+const waitForReconnectTimeInSeconds = 3000;
+
+const onConnection = (socket: ExtendedSocket) => {
+  const user_address = socket.userAddress;
+  const contestant = socket.contestant;
+
+  if (user_address === undefined || contestant === undefined)
+    throw "socket on connect details missing";
+
   const userClickIdentifier = `${user_address}-${contestant}`;
   const userDisconnectTimer = userDisconnectTimerMap.get(userClickIdentifier);
   if (userDisconnectTimer) {
@@ -166,12 +160,12 @@ const onConnection = (socket: Socket) => {
       // abandon if game not ended.
       console.log("user socket disconnected, abandoning if not ended");
       await abandonTetrisGame(user_address, contestant, socket);
-    }, 3000);
+    }, waitForReconnectTimeInSeconds * 1000);
 
     userDisconnectTimerMap.set(userClickIdentifier, userDisconnectTimer);
   });
 
-  registerSocketTetrisHandlers(io, socket);
+  registerSocketTetrisHandlers(socket);
 };
 
 io.on("connection", onConnection);
