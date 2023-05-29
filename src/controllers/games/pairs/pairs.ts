@@ -13,6 +13,15 @@ export const handleStartPairs = async (
     const contestant = req.body.contestant;
     const userAddress = req.body.userAddress;
 
+    if (
+      contestant === undefined ||
+      contestant === null ||
+      userAddress === null ||
+      userAddress === undefined
+    ) {
+      return res.status(400).json({ message: "user details missing" });
+    }
+
     const pairsGameScore = await getPairsPlayTimeAndClicks(contestant);
 
     if (pairsGameScore) {

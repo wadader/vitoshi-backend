@@ -11,35 +11,69 @@ import {
   ScorePayload,
   scoreToAddEnum,
   TetrisTimeouts,
+  TetrisCreated,
 } from "../../../types/tetris";
 import { env_Vars } from "../../../config/config";
 import { NoGameForContestant } from "../../../types/error";
 import { MysqlError } from "mysql";
-import { ExtendedSocket } from "../../../types/socket";
+import { encryptor } from "../../../utils/Encryption";
+import { SocketWithEvents } from "../../../types/socket";
 
 const PIECE_GENERATE_TIMEOUT = 20;
 const PIECE_DROPPED_TIMEOUT = 7;
+const RECONNECT_WAIT_TIME_IN_SECONDS = 4;
 
 const addScoreFromRowsClearedGuard = (_: any): never => {
   throw new Error("Invalid Score");
 };
 
-const startTetris = async (
-  { userAddress, contestant }: SocketUserDetails,
-  socket: ExtendedSocket
+export const startTetris_RestRequest = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
 ) => {
   try {
-    if (userAddress === undefined || contestant === undefined)
-      throw "tetris socket userAddress or contestant undefined";
+    const contestant = req.body.contestant as string | undefined | null;
+    const userAddress = req.body.userAddress as string | undefined | null;
+
+    if (
+      contestant === undefined ||
+      contestant === null ||
+      userAddress === null ||
+      userAddress === undefined
+    )
+      return res.status(400).json({ message: "user details missing" });
 
     console.log(userAddress, contestant, "Starting Tetris");
 
     createTetrisTableIfNotExists();
 
-    const userScore = await getTetrisGameScoreForContestant(contestant);
-    if (!userScore) return;
+    const userScore = await getTetrisGameScoreForContestant(Number(contestant));
+    if (userScore)
+      return res.status(400).json({
+        alreadyPlayed: true,
+        message: "This contestant has already played this round",
+      });
 
-    const createdTetrisGameId = await createTetrisGame(userAddress, contestant);
+    const gameCreated = await createTetrisGame(userAddress, Number(contestant));
+
+    res.status(201).json(gameCreated);
+  } catch (e) {
+    console.error("startPairs_RestRequest,e:", e);
+    return res
+      .status(500)
+      .json({ message: "an internal error occurred creating Tetris" });
+  }
+};
+
+const startTetris = async (
+  { userAddress, contestant }: SocketUserDetails,
+  createdTetrisGameId: number,
+  socket: SocketWithEvents
+) => {
+  try {
+    if (userAddress === undefined || contestant === undefined)
+      throw "tetris socket userAddress or contestant undefined";
 
     const tetrisTimeoutTimers: TetrisTimeouts = {
       timeoutGeneratedAfterXSeconds: PIECE_GENERATE_TIMEOUT,
@@ -69,31 +103,72 @@ const startTetris = async (
   }
 };
 
-export const registerSocketTetrisHandlers = (socket: ExtendedSocket) => {
+export const registerSocketTetrisHandlers = (socket: SocketWithEvents) => {
+  const contestant = socket.data.contestant;
+  const userAddress = socket.data.userAddress;
+  const createdTetrisGameId = socket.data.createdTetrisGameId;
+
+  if (
+    contestant === undefined ||
+    userAddress === undefined ||
+    createdTetrisGameId === undefined
+  )
+    throw "socket details missing";
+
   const userDetails: SocketUserDetails = {
-    userAddress: socket.userAddress,
-    contestant: socket.contestant,
+    userAddress,
+    contestant,
   } as const;
 
   socket.on("tetris:score", (scorePayload) => {
     tetrisPlayerScored(scorePayload, userDetails);
   });
-  
+
   socket.on("tetris:drop_fourth", () => {
     registerFourthPuzzleDrop(userDetails);
   });
-  
+
   socket.on("tetris:new_piece", () => {
     newPuzzlePieceGenerated(userDetails);
   });
-  
+
   socket.on("tetris:start", () => {
-    startTetris(userDetails, socket);
+    startTetris(userDetails, createdTetrisGameId, socket);
   });
 
   socket.on("tetris:end", () => {
     endTetris(userDetails, socket);
   });
+};
+
+export const onConnection = (socket: SocketWithEvents) => {
+  const user_address = socket.data.userAddress;
+  const contestant = socket.data.contestant;
+
+  if (user_address === undefined || contestant === undefined)
+    return console.error("onConnection failed-details missing");
+
+  const userClickIdentifier = `${user_address}-${contestant}`;
+  const userDisconnectTimer = userDisconnectTimerMap.get(userClickIdentifier);
+  if (userDisconnectTimer) {
+    clearTimeout(userDisconnectTimer);
+  }
+
+  socket.on("disconnect", (reason) => {
+    console.log(socket.id, reason, "id, disconnect reason");
+    if (reason === "server namespace disconnect") return;
+
+    console.log(userClickIdentifier, "User Disconnected -Abandoning in 3s");
+    const userDisconnectTimer = setTimeout(async () => {
+      // abandon if game not ended.
+      console.log("user socket disconnected, abandoning if not ended");
+      await abandonTetrisGame(user_address, contestant, socket);
+    }, RECONNECT_WAIT_TIME_IN_SECONDS * 1000);
+
+    userDisconnectTimerMap.set(userClickIdentifier, userDisconnectTimer);
+  });
+
+  registerSocketTetrisHandlers(socket);
 };
 
 export const getTetrisScoreEndpoint = async (
@@ -334,7 +409,14 @@ const createTetrisGameDetailsTableIfNotExists = async () => {
   await createTetrisDetailsTablePromise;
 };
 
-const createTetrisGame = async (user_address: string, contestant: number) => {
+const createTetrisGame = async (
+  user_address: string,
+  contestant: number
+): Promise<TetrisCreated> => {
+  const gameIdentifierString = `${user_address}_${contestant}`;
+
+  const game_identifier = encryptor.encrypt(Buffer.from(gameIdentifierString));
+
   const tetrisGameStartValues = {
     user_address,
     contestant,
@@ -342,6 +424,7 @@ const createTetrisGame = async (user_address: string, contestant: number) => {
     times_scored: 0,
     total_score: 0,
     start_time: Date.now(),
+    game_identifier,
   };
 
   await createTetrisGameDetailsTableIfNotExists();
@@ -365,7 +448,7 @@ const createTetrisGame = async (user_address: string, contestant: number) => {
   });
 
   let createdTetrisGameId = await getCreatedTetrisGameIdPromise;
-  return createdTetrisGameId;
+  return { createdTetrisGameId, gameIdentifier: game_identifier };
 };
 
 const addScoreTetrisGame = async (
@@ -452,6 +535,7 @@ const addScoreTetrisGame = async (
       console.log(addScoreErrror, "addScoreErrror");
     });
 };
+``;
 
 const getTetrisGameScoreForContestant = async (_contestant: number) => {
   const getTetrisGameScorePromise = new Promise<[{ total_score: number }]>(
@@ -521,7 +605,8 @@ const createTetrisTableIfNotExists = () => {
       total_score INT,
       start_time BIGINT NOT NULL,
       end_time BIGINT,
-      play_time BIGINT
+      play_time BIGINT,
+      game_identifier VARBINARY(200)
           )`;
 
   connection.query(createTetrisTableQuery, function (err, result) {
