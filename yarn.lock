@@ -3578,13 +3578,6 @@ side-channel@^1.0.4:
     get-intrinsic "^1.0.2"
     object-inspect "^1.9.0"
 
-simple-crypto-js@^3.0.1:
-  version "3.0.1"
-  resolved "https://registry.npmjs.org/simple-crypto-js/-/simple-crypto-js-3.0.1.tgz"
-  integrity sha512-dKhe6jT0WETtXX6NQn9GUTyD6Fp5F9X0ZcUI4XEqZ9dvt4/2h5QxkIl2d+2jH9SXrTBu9m7EsxC8CRaIS8i/dQ==
-  dependencies:
-    crypto-js "^4.1.1"
-
 simple-update-notifier@^1.0.7:
   version "1.0.7"
   resolved "https://registry.npmjs.org/simple-update-notifier/-/simple-update-notifier-1.0.7.tgz"

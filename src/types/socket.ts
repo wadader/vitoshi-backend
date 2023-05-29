@@ -16,14 +16,27 @@ export interface ClientToServerEvents {
   "tetris:end": () => void;
 }
 
-type SocketWithEvents = Socket<
+export interface SocketData {
+  userAddress: string;
+  contestant: number;
+  createdTetrisGameId: number;
+}
+
+export type SocketWithEvents = Socket<
   ClientToServerEvents,
   DefaultEventsMap,
   DefaultEventsMap,
-  DefaultEventsMap
+  SocketData
 >;
 
-export interface ExtendedSocket extends SocketWithEvents {
-  userAddress?: string;
-  contestant?: number;
-}
+// export interface BasicSocket extends SocketWithEvents {
+//   // userAddress?: string;
+//   // contestant?: number;
+//   // createdTetrisGameId?: number;
+// }
+
+// export interface ExtendedSocket extends SocketWithEvents {
+//   userAddress: string;
+//   contestant: number;
+//   createdTetrisGameId: number;
+// }

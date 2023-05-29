@@ -1,3 +1,8 @@
+export interface TetrisCreated {
+  createdTetrisGameId: number;
+  gameIdentifier: Buffer;
+}
+
 export interface TetrisTimeouts {
   timeoutGeneratedAfterXSeconds: number;
   timeoutDroppedAfterYSeconds: number;
@@ -10,8 +15,8 @@ export interface ScorePayload {
 }
 
 export interface SocketUserDetails {
-  contestant: number | undefined;
-  userAddress: string | undefined;
+  contestant: number;
+  userAddress: string;
 }
 
 export type scoreAddedType = 40 | 100 | 300 | 1200;
