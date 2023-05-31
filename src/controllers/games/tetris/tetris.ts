@@ -8,7 +8,7 @@ import { TetrisGrid } from "../../../types/tetris";
 const GRID_WIDTH = 10;
 const GRID_HEIGHT = 20;
 
-const STARTING_GAME_TICK_TIME = 1500;
+const STARTING_GAME_TICK_TIME = 150;
 
 export const tetris = new Tetris(GRID_HEIGHT, GRID_WIDTH);
 
@@ -71,27 +71,13 @@ export const getTetrisScoreEndpoint = async (req: Request, res: Response) => {
 };
 
 export async function startGame(gameId: number, socket: TypedSocket) {
-  let tickTimer = tetris.gameIdToTickTimerMap.get(gameId);
-  if (tickTimer !== undefined) {
-    console.error(
-      "A game is already in progress. Please stop the current game before starting a new one."
-    );
-    return;
-  }
-
   const updatedGrid = await tetris.generateTetrominoAndGetUpdatedGrid(gameId);
 
   tetris.gameIdToTickSpeedMap.set(gameId, STARTING_GAME_TICK_TIME);
 
   socket.emit("tetris:update", updatedGrid);
 
-  tetris.gameIdToTickTimerMap.set(
-    gameId,
-    setInterval(
-      () => gameTick(gameId, socket),
-      tetris.gameIdToTickSpeedMap.get(gameId)
-    )
-  );
+  gameTick(gameId, socket);
 }
 
 async function gameTick(gameId: number, socket: TypedSocket) {
@@ -113,8 +99,12 @@ async function gameTick(gameId: number, socket: TypedSocket) {
     }
 
     socket.emit("tetris:update", updatedTetrisGrid);
+
+    setTimeout(
+      () => gameTick(gameId, socket),
+      tetris.gameIdToTickSpeedMap.get(gameId)
+    );
   } catch (error) {
     console.error("Error in game tick:", error);
-    clearInterval(tetris.gameIdToTickTimerMap.get(gameId)); // Stop the game in case of an error
   }
 }

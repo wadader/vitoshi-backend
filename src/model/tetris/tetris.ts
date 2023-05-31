@@ -20,7 +20,6 @@ export class Tetris {
   protected readonly GRID_HEIGHT: number;
   protected readonly GRID_WIDTH: number;
   protected readonly gameIdtoActivePieceMap: Map<number, GameState> = new Map(); // Map of gameId to GameState
-  readonly gameIdToTickTimerMap = new Map<number, NodeJS.Timer>();
   readonly gameIdToTickSpeedMap = new Map<number, number>();
 
   constructor(height: number, width: number) {
