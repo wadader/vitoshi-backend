@@ -15,7 +15,7 @@ export class Login {
       if (err) {
         console.error("error creating login table - ", err);
       } else if (result) {
-        console.log("login table creation success");
+;
       }
     });
   }
