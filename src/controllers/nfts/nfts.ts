@@ -8,7 +8,6 @@ async function getUserNfts(req: Request, res: Response, next: NextFunction) {
       res.status(400).json({ message: "userAddress not provided" });
       return;
     }
-    console.log("getUserNfts-userAddress:", userAddress);
     const userNfts = await model_getAllUserNfts(String(userAddress));
 
     res.status(200).json(userNfts);

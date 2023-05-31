@@ -15,5 +15,4 @@ connection.connect(function (err) {
     return;
   }
 
-  console.log("database connected with id : " + connection.threadId);
 });

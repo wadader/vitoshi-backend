@@ -1,36 +1,93 @@
-export interface TetrisCreated {
-  createdTetrisGameId: number;
+interface TetrisScore {
+  total_score: number;
+  play_time: number;
+}
+
+interface TetrisCreated {
+  gameId: number;
   gameIdentifier: Buffer;
 }
 
-export interface TetrisTimeouts {
-  timeoutGeneratedAfterXSeconds: number;
-  timeoutDroppedAfterYSeconds: number;
-  gameTotalTimeInSeconds: number;
+type TetrisGrid = Array<Array<string | null>>;
+type TetrominoArray = ReadonlyArray<ReadonlyArray<number>>;
+
+// Define the TetrominoShapes type
+type TetrominoShapes = "I" | "O" | "T" | "S" | "Z" | "J" | "L";
+
+// Define the TetrominoColors type
+type TetrominoColors =
+  | "Cyan"
+  | "Yellow"
+  | "Purple"
+  | "Green"
+  | "Red"
+  | "Blue"
+  | "Orange";
+
+interface Tetromino {
+  shape: TetrominoArray;
+  color: TetrominoColors;
 }
 
-export interface ScorePayload {
-  userTetrisGameId: number;
-  rowsCleared: number;
-}
+export type {
+  TetrisScore,
+  TetrisCreated,
+  TetrisGrid,
+  Tetromino,
+  TetrominoShapes,
+};
 
-export interface SocketUserDetails {
-  contestant: number;
-  userAddress: string;
-}
+const TETROMINOES: {
+  [Key in TetrominoShapes]: Tetromino;
+} = {
+  I: {
+    shape: [[1, 1, 1, 1]], // I shape
+    color: "Cyan",
+  },
+  O: {
+    shape: [
+      [1, 1],
+      [1, 1],
+    ], // O shape
+    color: "Yellow",
+  },
+  L: {
+    shape: [
+      [1, 0, 0],
+      [1, 1, 1],
+    ], // L shape
+    color: "Orange",
+  },
+  J: {
+    shape: [
+      [0, 0, 1],
+      [1, 1, 1],
+    ], // J shape
+    color: "Blue",
+  },
+  S: {
+    shape: [
+      [0, 1, 1],
+      [1, 1, 0],
+    ], // S shape
+    color: "Green",
+  },
+  T: {
+    shape: [
+      [1, 1, 1],
+      [0, 1, 0],
+    ], // T shape
+    color: "Purple",
+  },
+  Z: {
+    shape: [
+      [1, 1, 0],
+      [0, 1, 1],
+    ], // Z shape
+    color: "Red",
+  },
+};
 
-export type scoreAddedType = 40 | 100 | 300 | 1200;
+type Values = (typeof TETROMINOES)[TetrominoShapes];
 
-export enum scoreToAddEnum {
-  oneRowCleared = 40,
-  twoRowsCleared = 100,
-  threeRowsCleared = 300,
-  fourRowsCleared = 1200,
-}
-
-export interface CompletedTetrisRecord {
-  user_address: string;
-  contestant: number;
-  play_time: number;
-  total_score: number;
-}
+export { TETROMINOES };
