@@ -239,7 +239,7 @@ export class Tetris {
     return updatedGrid;
   }
 
-  moveActiveTetrominoandUpdateGrid(
+  moveActiveTetrominoAndUpdateGrid(
     gameId: number,
     moveDirection: "left" | "right"
   ): Grid | "cannotMoveSideways" {
@@ -250,9 +250,6 @@ export class Tetris {
         `moveActiveTetrominoandUpdateGrid: no active piece found for ${gameId}`
       );
 
-    const { shape, rotationIndex, bottomRow, leftCol, rightCol } =
-      prevPieceState;
-
     const canMoveSideways = this.canTetrominoMoveSideways(
       gameId,
       moveDirection
@@ -262,44 +259,33 @@ export class Tetris {
       return "cannotMoveSideways";
     }
 
+    const newLeftCol =
+      moveDirection === "left"
+        ? prevPieceState.leftCol - 1
+        : prevPieceState.leftCol + 1;
+
     // Clear the current piece from the grid
     const clearedGrid = this.clearCurrentTetrimino(gameId, "save");
 
-    const newLeftCol = moveDirection === "left" ? leftCol - 1 : leftCol + 1;
-    const newRightCol = moveDirection === "left" ? rightCol - 1 : rightCol + 1;
+    const updatedGrid = structuredClone(clearedGrid);
 
-    // Update the piece state
-    this.gameIdtoActivePiece.set(gameId, {
-      shape: shape,
-      rotationIndex: rotationIndex,
-      bottomRow: bottomRow,
-      leftCol: newLeftCol,
-      rightCol: newRightCol,
-    });
+    const tetromino =
+      TETROMINOES[prevPieceState.shape].rotations[prevPieceState.rotationIndex];
 
-    // Place the tetromino back on the grid at the new location
-    const updatedPieceState = this.gameIdtoActivePiece.get(gameId);
-    if (!updatedPieceState)
-      throw "moveActiveTetrominoandUpdateGrid,:gameId invalid for updated piece";
-
-    const updatedGrid = clearedGrid;
-
-    const movedTetromino =
-      TETROMINOES[updatedPieceState.shape].rotations[
-        updatedPieceState.rotationIndex
-      ];
-
-    for (let row = 0; row < movedTetromino.length; row++) {
-      for (let col = 0; col < movedTetromino[0].length; col++) {
-        if (movedTetromino[row][col] !== 0) {
-          updatedGrid[updatedPieceState.bottomRow - row][
-            updatedPieceState.leftCol + col
-          ] = TETROMINOES[updatedPieceState.shape].color;
+    for (let row = 0; row < tetromino.length; row++) {
+      for (let col = 0; col < tetromino[0].length; col++) {
+        if (tetromino[row][col]) {
+          updatedGrid[prevPieceState.bottomRow + row][newLeftCol + col] =
+            TETROMINOES[prevPieceState.shape].color;
         }
       }
     }
 
-    // Update the game grid
+    // Update the piece state and the game grid
+    this.gameIdtoActivePiece.set(gameId, {
+      ...prevPieceState,
+      leftCol: newLeftCol,
+    });
     this.gameIdToGrid.set(gameId, updatedGrid);
 
     return updatedGrid;
