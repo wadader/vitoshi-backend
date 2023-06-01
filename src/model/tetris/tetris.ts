@@ -9,6 +9,7 @@ import {
   Tetromino,
   TetrominoShapes,
   Row,
+  Actions,
 } from "../../types/tetris";
 import { encryptor } from "../../utils/Encryption";
 
@@ -19,6 +20,7 @@ export class Tetris {
     new Map();
   protected readonly gameIdToGrid: Map<number, Grid> = new Map();
   readonly gameIdToTickSpeed = new Map<number, number>();
+  readonly gameIdToActions = new Map<number, Actions[]>();
 
   constructor(height: number, width: number) {
     console.log("creating tetris model: this message should only appear once");
@@ -130,6 +132,9 @@ export class Tetris {
       gameId,
       newTetromino
     );
+
+    //reset actions so new actions aren't carried forward to the new block
+    this.gameIdToActions.set(gameId, []);
     return updatedGrid;
   }
 
@@ -179,25 +184,12 @@ export class Tetris {
     return updatedGrid;
   }
 
-  isValidPosition(row: number, col: number, grid: Grid): boolean {
-    // Check if the position is within the bounds of the grid
-    if (row < 0 || row >= grid.length || col < 0 || col >= grid[0].length) {
-      return false;
-    }
-
-    // Check if the position on the grid is empty
-    if (grid[row][col] !== null) {
-      return false;
-    }
-
-    return true;
-  }
-
   rotateActiveTetrimino(gameId: number): Grid | "invalid rotation" {
     const currentPieceState = this.gameIdtoActivePiece.get(gameId);
-
     if (!currentPieceState)
       throw new Error(`rotateActiveTetrimino: invalid game id ${gameId}`);
+
+    if (currentPieceState.shape === "O") return "invalid rotation";
 
     const { rotationIndex, shape, bottomRow, leftCol } = currentPieceState;
 
@@ -206,7 +198,7 @@ export class Tetris {
       (rotationIndex + 1) % TETROMINOES[shape].rotations.length;
     // Clear the current tetrimino from the grid
 
-    const SimulatedClearedGrid = this.clearCurrentTetrimino(gameId, "save");
+    const SimulatedClearedGrid = this.clearCurrentTetrimino(gameId, "simulate");
 
     // Check if the rotation is valid
     if (
@@ -245,6 +237,144 @@ export class Tetris {
     this.gameIdToGrid.set(gameId, updatedGrid);
 
     return updatedGrid;
+  }
+
+  moveActiveTetrominoandUpdateGrid(
+    gameId: number,
+    moveDirection: "left" | "right"
+  ): Grid | "cannotMoveSideways" {
+    const prevPieceState = this.gameIdtoActivePiece.get(gameId);
+
+    if (!prevPieceState)
+      throw new Error(
+        `moveActiveTetrominoandUpdateGrid: no active piece found for ${gameId}`
+      );
+
+    const { shape, rotationIndex, bottomRow, leftCol, rightCol } =
+      prevPieceState;
+
+    const canMoveSideways = this.canTetrominoMoveSideways(
+      gameId,
+      moveDirection
+    );
+
+    if (!canMoveSideways) {
+      return "cannotMoveSideways";
+    }
+
+    // Clear the current piece from the grid
+    const clearedGrid = this.clearCurrentTetrimino(gameId, "save");
+
+    const newLeftCol = moveDirection === "left" ? leftCol - 1 : leftCol + 1;
+    const newRightCol = moveDirection === "left" ? rightCol - 1 : rightCol + 1;
+
+    // Update the piece state
+    this.gameIdtoActivePiece.set(gameId, {
+      shape: shape,
+      rotationIndex: rotationIndex,
+      bottomRow: bottomRow,
+      leftCol: newLeftCol,
+      rightCol: newRightCol,
+    });
+
+    // Place the tetromino back on the grid at the new location
+    const updatedPieceState = this.gameIdtoActivePiece.get(gameId);
+    if (!updatedPieceState)
+      throw "moveActiveTetrominoandUpdateGrid,:gameId invalid for updated piece";
+
+    const updatedGrid = clearedGrid;
+
+    const movedTetromino =
+      TETROMINOES[updatedPieceState.shape].rotations[
+        updatedPieceState.rotationIndex
+      ];
+
+    for (let row = 0; row < movedTetromino.length; row++) {
+      for (let col = 0; col < movedTetromino[0].length; col++) {
+        if (movedTetromino[row][col] !== 0) {
+          updatedGrid[updatedPieceState.bottomRow - row][
+            updatedPieceState.leftCol + col
+          ] = TETROMINOES[updatedPieceState.shape].color;
+        }
+      }
+    }
+
+    // Update the game grid
+    this.gameIdToGrid.set(gameId, updatedGrid);
+
+    return updatedGrid;
+  }
+
+  protected canTetrominoMoveSideways(
+    gameId: number,
+    direction: "left" | "right"
+  ): boolean {
+    const currentPieceState = this.gameIdtoActivePiece.get(gameId);
+    const currentGrid = this.gameIdToGrid.get(gameId);
+
+    if (!currentPieceState || !currentGrid)
+      throw "gameId for checking canTetrominoMoveSideways invalid";
+
+    const { shape, rotationIndex, bottomRow, leftCol, rightCol } =
+      currentPieceState;
+    const tetromino = TETROMINOES[shape].rotations[rotationIndex];
+
+    const nextCol = direction === "left" ? leftCol - 1 : rightCol + 1;
+
+    // Compute sideCells
+    const sideCells: number[] = Array(tetromino.length).fill(-1);
+
+    // Compute sideCells for left or right
+    if (direction === "left") {
+      for (let row = 0; row < tetromino.length; row++) {
+        for (let col = 0; col < tetromino[row].length; col++) {
+          if (
+            tetromino[row][col] === 1 &&
+            (sideCells[row] === -1 || col < sideCells[row])
+          ) {
+            sideCells[row] = col;
+          }
+        }
+      }
+    } else {
+      for (let row = 0; row < tetromino.length; row++) {
+        for (let col = tetromino[row].length - 1; col >= 0; col--) {
+          if (
+            tetromino[row][col] === 1 &&
+            (sideCells[row] === -1 || col > sideCells[row])
+          ) {
+            sideCells[row] = col;
+          }
+        }
+      }
+    }
+
+    // Check if the new position is valid for each side cell
+    for (let row = 0; row < sideCells.length; row++) {
+      const cellRow = bottomRow + row;
+      const cellCol = nextCol;
+
+      const isValid = this.isValidPosition(cellRow, cellCol, currentGrid);
+      if (!isValid) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  protected isValidPosition(row: number, col: number, grid: Grid): boolean {
+    // Check if the position is within the bounds of the grid
+    if (row < 0 || row >= grid.length || col < 0 || col >= grid[0].length) {
+      return false;
+    }
+
+    // Check if the position on the grid is empty
+    if (grid[row][col] !== null) {
+      return false;
+    }
+
+    return true;
   }
 
   protected clearCurrentTetrimino(
