@@ -2,13 +2,13 @@ import { Request, Response } from "express";
 
 import { NoGameForContestant } from "../../../types/error";
 import { Tetris } from "../../../model/tetris/tetris";
-import { TypedIo, TypedSocket } from "../../../types/socket";
-import { TetrisGrid } from "../../../types/tetris";
+import { TypedSocket } from "../../../types/socket";
+import { Grid } from "../../../types/tetris";
 
 const GRID_WIDTH = 10;
 const GRID_HEIGHT = 20;
 
-const STARTING_GAME_TICK_TIME = 150;
+const STARTING_GAME_TICK_TIME = 300;
 
 export const tetris = new Tetris(GRID_HEIGHT, GRID_WIDTH);
 
@@ -73,7 +73,7 @@ export const getTetrisScoreEndpoint = async (req: Request, res: Response) => {
 export async function startGame(gameId: number, socket: TypedSocket) {
   const updatedGrid = await tetris.generateTetrominoAndGetUpdatedGrid(gameId);
 
-  tetris.gameIdToTickSpeedMap.set(gameId, STARTING_GAME_TICK_TIME);
+  tetris.gameIdToTickSpeed.set(gameId, STARTING_GAME_TICK_TIME);
 
   socket.emit("tetris:update", updatedGrid);
 
@@ -86,7 +86,7 @@ async function gameTick(gameId: number, socket: TypedSocket) {
 
     console.log("gameid:", gameId, "-canMoveDown:", canMoveDown);
 
-    let updatedTetrisGrid: TetrisGrid;
+    let updatedTetrisGrid: Grid;
 
     if (canMoveDown) {
       let softDropResult = await tetris.softDrop(gameId);
@@ -102,7 +102,7 @@ async function gameTick(gameId: number, socket: TypedSocket) {
 
     setTimeout(
       () => gameTick(gameId, socket),
-      tetris.gameIdToTickSpeedMap.get(gameId)
+      tetris.gameIdToTickSpeed.get(gameId)
     );
   } catch (error) {
     console.error("Error in game tick:", error);

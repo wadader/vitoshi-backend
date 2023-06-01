@@ -1,5 +1,5 @@
 import { DefaultEventsMap } from "socket.io/dist/typed-events";
-import { TetrisGrid } from "./tetris";
+import { Grid } from "./tetris";
 import { Server, Socket } from "socket.io";
 
 export interface ClientToServerEvents {
@@ -13,7 +13,7 @@ export interface ClientToServerEvents {
 export interface ServerToClientEvents {
   "tetris:started": () => void;
   "tetris:over": () => void;
-  "tetris:update": (tetrisGrid: TetrisGrid) => void;
+  "tetris:update": (tetrisGrid: Grid) => void;
 }
 
 export interface SocketData {

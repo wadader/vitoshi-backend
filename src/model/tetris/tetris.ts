@@ -1,26 +1,24 @@
 import { OkPacket } from "mysql";
 import { connection } from "../../database/database";
 import {
+  ActiveTetriminoState,
   TETROMINOES,
-  TetrisCreated,
-  TetrisGrid,
-  TetrisScore,
+  Created,
+  Grid,
+  Score,
   Tetromino,
   TetrominoShapes,
+  Row,
 } from "../../types/tetris";
 import { encryptor } from "../../utils/Encryption";
-
-interface GameState {
-  currentTetrominoShape: TetrominoShapes;
-  currentTetrominoRow: number;
-  currentTetrominoCol: number;
-}
 
 export class Tetris {
   protected readonly GRID_HEIGHT: number;
   protected readonly GRID_WIDTH: number;
-  protected readonly gameIdtoActivePieceMap: Map<number, GameState> = new Map(); // Map of gameId to GameState
-  readonly gameIdToTickSpeedMap = new Map<number, number>();
+  protected readonly gameIdtoActivePiece: Map<number, ActiveTetriminoState> =
+    new Map();
+  protected readonly gameIdToGrid: Map<number, Grid> = new Map();
+  readonly gameIdToTickSpeed = new Map<number, number>();
 
   constructor(height: number, width: number) {
     console.log("creating tetris model: this message should only appear once");
@@ -31,14 +29,16 @@ export class Tetris {
   async startAndGetId(
     userAddress: string,
     contestant: number
-  ): Promise<TetrisCreated> {
+  ): Promise<Created> {
+    await this.createTablesIfNotExists();
+
     const gameIdentifierString = `${userAddress}_${contestant}`;
     const game_identifier = encryptor.encrypt(
       Buffer.from(gameIdentifierString)
     );
 
     // Insert record into tetris_game table
-    const tetrisGameQuery = `INSERT INTO tetris_game (user_address, contestant, game_identifier,start_time) VALUES (?, ?, ?, ?)`;
+    const tetrisGameQuery = `INSERT INTO tetris_game (user_address, contestant, game_identifier, start_time) VALUES (?, ?, ?, ?)`;
     const gameInsertResult = await new Promise<OkPacket>((resolve, reject) => {
       connection.query(
         tetrisGameQuery,
@@ -56,36 +56,27 @@ export class Tetris {
 
     const gameId = gameInsertResult.insertId;
 
-    // Insert records into tetris_grid table for each cell
-    const tetrisGridQuery = `INSERT INTO tetris_grid (game_id, row_index, col_index) VALUES ?`;
-    const values: Array<[number, number, number]> = [];
+    // Create a blank grid for the game
+    const grid: Grid = [];
     for (let row = 0; row < this.GRID_HEIGHT; row++) {
+      const rowData: Row = [];
       for (let col = 0; col < this.GRID_WIDTH; col++) {
-        values.push([gameId, row, col]);
+        rowData.push(null);
       }
+      grid.push(rowData);
     }
 
-    await new Promise<void>((resolve, reject) => {
-      connection.query(tetrisGridQuery, [values], (gridError) => {
-        if (gridError) {
-          console.error("Error creating tetris_grid records:", gridError);
-          reject(gridError);
-          return;
-        }
-        resolve();
-      });
-    });
+    // Store the grid in the gameIdToGrid map
+    this.gameIdToGrid.set(gameId, grid);
 
     return { gameId, gameIdentifier: game_identifier };
   }
 
-  async getScoreForContestant(
-    contestant: number
-  ): Promise<TetrisScore | undefined> {
+  async getScoreForContestant(contestant: number): Promise<Score | undefined> {
     try {
       await this.createTablesIfNotExists();
 
-      return new Promise<TetrisScore | undefined>((resolve, reject) => {
+      return new Promise<Score | undefined>((resolve, reject) => {
         const getScoreQuery = `SELECT total_score, play_time FROM tetris_game WHERE contestant = ?`;
         connection.query(getScoreQuery, [contestant], (error, results) => {
           if (error) {
@@ -111,21 +102,28 @@ export class Tetris {
   async generateTetrominoAndGetUpdatedGrid(gameId: number) {
     const newTetromino = this.createRandomTetromino();
 
+    const rotationIndex = 0;
+    const newTetromino_Oriented = newTetromino.rotations[rotationIndex];
+
     // Determine the starting row and column
     const startRow = 0;
     const startCol = Math.floor(
-      (this.GRID_WIDTH - newTetromino.shape[0].length) / 2
+      (this.GRID_WIDTH - newTetromino_Oriented.length) / 2
     );
-    let matchingT = Object.entries(TETROMINOES).find(
-      (t) => t[1].color === newTetromino.color
-    );
-    if (!matchingT) throw "tetromino incorrectly generated";
+
+    const newShapeLetter = this.findTetriminoLetter(newTetromino);
+
+    const pieceWidth = newTetromino_Oriented[0].length; // Width of the tetromino's current rotation
+    const leftCol = startCol; // Left-most column is just the starting column
+    const rightCol = startCol + pieceWidth - 1; // Right-most column is the starting column plus the piece's width minus 1
 
     // Store the current game state in memory
-    this.gameIdtoActivePieceMap.set(gameId, {
-      currentTetrominoShape: matchingT[0] as TetrominoShapes,
-      currentTetrominoRow: startRow,
-      currentTetrominoCol: startCol,
+    this.gameIdtoActivePiece.set(gameId, {
+      shape: newShapeLetter,
+      rotationIndex,
+      bottomRow: startRow,
+      leftCol,
+      rightCol,
     });
 
     const updatedGrid = await this.insertTetrominoAndGetUpdatedGrid(
@@ -135,165 +133,117 @@ export class Tetris {
     return updatedGrid;
   }
 
-  async softDrop(gameId: number): Promise<TetrisGrid | undefined> {
-    const currentPieceState = this.gameIdtoActivePieceMap.get(gameId);
+  async softDrop(gameId: number): Promise<Grid | undefined> {
+    const currentPieceState = this.gameIdtoActivePiece.get(gameId);
+
     if (!currentPieceState)
-      throw `softDrop: no active piece found for ${gameId}`;
+      throw new Error(`softDrop: no active piece found for ${gameId}`);
 
-    const { currentTetrominoCol, currentTetrominoRow, currentTetrominoShape } =
-      currentPieceState;
-    const tetromino = TETROMINOES[currentTetrominoShape];
+    const { shape, rotationIndex, bottomRow, leftCol } = currentPieceState;
+    const nextRow = bottomRow + 1;
 
-    if (!tetromino) {
-      throw new Error(`Invalid tetromino shape: ${currentTetrominoShape}`);
-    }
+    const canMoveDown = await this.canTetrominoMoveDown(gameId);
 
-    const nextRow = currentTetrominoRow + 1;
-
-    const canTetrominoMoveDown = await this.canTetrominoMoveDown(gameId);
-    if (!canTetrominoMoveDown) {
+    if (!canMoveDown) {
       console.log("Tetromino cannot move down. Cannot drop piece.");
       return;
     }
 
-    const updatePromises = [];
+    // Get the current grid
+    const currentGrid = this.gameIdToGrid.get(gameId);
+    if (!currentGrid)
+      throw new Error(
+        `softDrop-error: grid does not exist for game id:${gameId}`
+      );
 
-    // Clear out the cells from the current position
-    for (let i = 0; i < tetromino.shape.length; i++) {
-      for (let j = 0; j < tetromino.shape[0].length; j++) {
-        if (tetromino.shape[i][j] === 1) {
-          const clearQuery = `UPDATE tetris_grid 
-                              SET occupied = false, 
-                                  colour = null 
-                              WHERE game_id = ? AND 
-                                    row_index = ? AND
-                                    col_index = ?`;
+    // Clone the grid
+    const updatedGrid: Grid = currentGrid.map((row) => [...row]);
 
-          const clearValues = [
-            gameId,
-            currentTetrominoRow + i,
-            currentTetrominoCol + j,
-          ];
+    // Get the tetromino
+    const tetromino = TETROMINOES[shape];
+    const orientedTetromino = tetromino.rotations[rotationIndex];
 
-          const clearPromise = new Promise<void>((resolve, reject) => {
-            connection.query(clearQuery, clearValues, (error) => {
-              if (error) {
-                console.error("Error clearing tetris_grid:", error);
-                reject(error);
-                return;
-              }
-              resolve();
-            });
-          });
-
-          updatePromises.push(clearPromise);
+    // Clear the current tetromino from the grid
+    for (let i = 0; i < orientedTetromino.length; i++) {
+      for (let j = 0; j < orientedTetromino[i].length; j++) {
+        if (orientedTetromino[i][j] === 1) {
+          const row = bottomRow + i;
+          const col = leftCol + j;
+          updatedGrid[row][col] = null;
         }
       }
     }
 
-    // Move the tetromino down
-    for (let i = 0; i < tetromino.shape.length; i++) {
-      for (let j = 0; j < tetromino.shape[0].length; j++) {
-        if (tetromino.shape[i][j] === 1) {
-          const updateQuery = `UPDATE tetris_grid 
-                               SET occupied = true, 
-                                   colour = ? 
-                               WHERE game_id = ? AND 
-                                     row_index = ? AND
-                                     col_index = ?`;
+    // Update the grid with the tetromino in the new position
+    for (let i = 0; i < orientedTetromino.length; i++) {
+      for (let j = 0; j < orientedTetromino[i].length; j++) {
+        if (orientedTetromino[i][j] === 1) {
+          const row = nextRow + i;
+          const col = leftCol + j;
 
-          const updateValues = [
-            tetromino.color,
-            gameId,
-            nextRow + i,
-            currentTetrominoCol + j,
-          ];
-
-          const updatePromise = new Promise<void>((resolve, reject) => {
-            connection.query(updateQuery, updateValues, (error) => {
-              if (error) {
-                console.error("Error updating tetris_grid:", error);
-                reject(error);
-                return;
-              }
-              resolve();
-            });
-          });
-
-          updatePromises.push(updatePromise);
+          updatedGrid[row][col] = tetromino.color;
         }
       }
     }
 
-    await Promise.all(updatePromises);
+    // Update the piece state
+    currentPieceState.bottomRow = nextRow;
+    this.gameIdtoActivePiece.set(gameId, currentPieceState);
 
-    currentPieceState.currentTetrominoRow = nextRow;
-    this.gameIdtoActivePieceMap.set(gameId, currentPieceState);
-
-    const updatedGrid = await this.getTetrisGrid(gameId);
+    // Update the grid in the map
+    this.gameIdToGrid.set(gameId, updatedGrid);
 
     return updatedGrid;
   }
 
-  async canTetrominoMoveDown(gameId: number): Promise<boolean> {
-    const currentPieceState = this.gameIdtoActivePieceMap.get(gameId);
-    if (!currentPieceState) {
-      throw "gameId for checking piece move invalid";
+  isValidPosition(row: number, col: number, grid: Grid): boolean {
+    // Check if the position is within the bounds of the grid
+    if (row < 0 || row >= grid.length || col < 0 || col >= grid[0].length) {
+      return false;
     }
 
-    const { currentTetrominoCol, currentTetrominoRow, currentTetrominoShape } =
-      currentPieceState;
-    const tetromino = TETROMINOES[currentTetrominoShape];
+    // Check if the position on the grid is empty
+    if (grid[row][col] !== null) {
+      return false;
+    }
 
-    const nextRow = currentTetrominoRow + 1;
+    return true;
+  }
+
+  protected findTetriminoLetter(newTetromino: Tetromino): TetrominoShapes {
+    let matchingT = Object.entries(TETROMINOES).find(
+      (t) => t[1].color === newTetromino.color
+    );
+    if (!matchingT) throw "tetromino incorrectly generated";
+    return matchingT[0] as TetrominoShapes;
+  }
+
+  async canTetrominoMoveDown(gameId: number): Promise<boolean> {
+    const currentPieceState = this.gameIdtoActivePiece.get(gameId);
+    const currentGrid = this.gameIdToGrid.get(gameId);
+
+    if (!currentPieceState || !currentGrid)
+      throw "gameId for checking canTetrominoMoveDown invalid";
+
+    const { shape, rotationIndex, bottomRow, leftCol, rightCol } =
+      currentPieceState;
+    const tetromino = TETROMINOES[shape].rotations[rotationIndex];
+
+    const nextRow = bottomRow + 1;
 
     // Get bottom cells for each column
-    const bottomCells = tetromino.shape[0]
-      .map((_, colIndex) => {
-        for (
-          let rowIndex = tetromino.shape.length - 1;
-          rowIndex >= 0;
-          rowIndex--
-        ) {
-          if (tetromino.shape[rowIndex][colIndex] === 1) {
-            return colIndex;
-          }
-        }
-        return -1; // return -1 for columns that don't have any cells
+    const bottomCells = tetromino
+      .map((row) => {
+        return row.findIndex((cell) => cell === 1);
       })
       .filter((index) => index !== -1); // filter out the -1s
 
     for (let col of bottomCells) {
-      const cellRow = nextRow + tetromino.shape.length - 1;
-      const cellCol = currentTetrominoCol + col;
+      const cellRow = nextRow + tetromino.length - 1;
+      const cellCol = leftCol + col;
 
-      // Check if the piece is going out of the bottom bounds
-      if (cellRow >= this.GRID_HEIGHT) {
-        return false;
-      }
-
-      const occupiedQuery = `SELECT COUNT(*) as occupiedCount 
-                             FROM tetris_grid 
-                             WHERE game_id = ? AND 
-                                   row_index = ? AND 
-                                   col_index = ? AND 
-                                   occupied = true`;
-
-      const { occupiedCount } = await new Promise<any>((resolve, reject) => {
-        connection.query(
-          occupiedQuery,
-          [gameId, cellRow, cellCol],
-          (error, results) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-            resolve(results[0]);
-          }
-        );
-      });
-
-      if (occupiedCount > 0) {
+      const isValid = await this.isValidPosition(cellRow, cellCol, currentGrid);
+      if (!isValid) {
         return false;
       }
     }
@@ -301,50 +251,43 @@ export class Tetris {
     return true;
   }
 
-  isCurrentPieceInitalized(gameId: number): boolean {
-    if (this.gameIdtoActivePieceMap.get(gameId)) return true;
-    return false;
-  }
-
-  // Function to insert a tetromino into the Tetris grid and retrieve the updated grid
+  // Insert new tetromino nito grid. Rotation index will alays be 0 for new tetromino
   protected async insertTetrominoAndGetUpdatedGrid(
     gameId: number,
     tetromino: Tetromino
-  ): Promise<TetrisGrid> {
-    const insertQuery = `INSERT INTO tetris_grid (game_id, row_index, col_index, occupied, colour) VALUES ?`;
-    const values: Array<Array<any>> = [];
+  ): Promise<Grid> {
+    const tetriminoArray = tetromino.rotations[0];
 
     const startRow = 0; // Top row of the grid
-    const startCol = Math.floor(
-      (this.GRID_WIDTH - tetromino.shape[0].length) / 2
-    ); // Center column of the grid
+    const startCol = Math.floor((this.GRID_WIDTH - tetriminoArray.length) / 2); // Center column of the grid
 
-    for (let row = 0; row < tetromino.shape.length; row++) {
-      for (let col = 0; col < tetromino.shape[row].length; col++) {
-        const cellValue = tetromino.shape[row][col];
-        const rowIndex = startRow + row;
-        const colIndex = startCol + col;
-        const occupied = cellValue === 1;
-        const colour = occupied ? tetromino.color : null;
-        values.push([gameId, rowIndex, colIndex, occupied, colour]);
+    const prevGrid = this.gameIdToGrid.get(gameId);
+
+    if (prevGrid) {
+      // Copy the previous grid to update it with the new tetromino
+      const updatedGrid: Grid = [...prevGrid];
+
+      // Insert the tetromino into the grid
+      for (let row = 0; row < tetriminoArray.length; row++) {
+        const gridRow = updatedGrid[startRow + row];
+        const tetrominoRow = tetriminoArray[row];
+
+        for (let col = 0; col < tetrominoRow.length; col++) {
+          const cellValue = tetrominoRow[col];
+          const gridCol = startCol + col;
+
+          // Update the cell value in the grid with the tetromino color
+          gridRow[gridCol] = cellValue === 1 ? tetromino.color : null;
+        }
       }
+
+      // Store the updated grid in the map
+      this.gameIdToGrid.set(gameId, updatedGrid);
+
+      return updatedGrid;
     }
 
-    return new Promise<TetrisGrid>((resolve, reject) => {
-      connection.query(insertQuery, [values], async (insertError) => {
-        if (insertError) {
-          reject(insertError);
-          return;
-        }
-
-        try {
-          const updatedGrid = await this.getTetrisGrid(gameId);
-          resolve(updatedGrid);
-        } catch (retrieveError) {
-          reject(retrieveError);
-        }
-      });
-    });
+    throw new Error(`Game with ID ${gameId} not found.`);
   }
 
   // Function to create a random tetromino
@@ -353,34 +296,6 @@ export class Tetris {
     const keys = Object.keys(TETROMINOES) as TetrominoShapes[];
     const randomKey = keys[Math.floor(Math.random() * keys.length)];
     return TETROMINOES[randomKey];
-  }
-
-  // Function to retrieve the Tetris grid based on game ID
-  protected async getTetrisGrid(gameId: number): Promise<TetrisGrid> {
-    const query = `SELECT row_index, col_index, occupied, colour FROM tetris_grid WHERE game_id = ?`;
-
-    return new Promise<TetrisGrid>((resolve, reject) => {
-      connection.query(query, [gameId], (error, results) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-
-        // Create an empty grid array with null values
-        const grid: Array<Array<string | null>> = Array.from(
-          { length: this.GRID_HEIGHT },
-          () => Array.from({ length: this.GRID_WIDTH }, () => null)
-        );
-
-        // Fill the grid with the retrieved data
-        for (const row of results) {
-          const { row_index, col_index, occupied, colour } = row;
-          grid[row_index][col_index] = occupied ? colour : null;
-        }
-
-        resolve(grid);
-      });
-    });
   }
 
   protected async createTablesIfNotExists(): Promise<void> {
@@ -412,26 +327,6 @@ export class Tetris {
         });
       });
 
-      const createTetrisGridTable = new Promise<void>((resolve, reject) => {
-        const createTetrisGridTableQuery = `CREATE TABLE IF NOT EXISTS tetris_grid (
-              grid_id INT PRIMARY KEY AUTO_INCREMENT,
-              game_id INT,
-              row_index INT,
-              col_index INT,
-              occupied BOOLEAN,
-              colour ENUM('Cyan', 'Blue', 'Orange', 'Yellow', 'Green', 'Purple', 'Red'),
-              FOREIGN KEY (game_id) REFERENCES tetris_game(game_id)
-            )`;
-
-        connection.query(createTetrisGridTableQuery, (error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
-
       const createScoresTable = new Promise<void>((resolve, reject) => {
         const createScoresTableQuery = `CREATE TABLE IF NOT EXISTS tetris_scores (
               score_id INT PRIMARY KEY AUTO_INCREMENT,
@@ -450,11 +345,7 @@ export class Tetris {
         });
       });
 
-      await Promise.all([
-        createTetrisGameTable,
-        createTetrisGridTable,
-        createScoresTable,
-      ]);
+      await Promise.all([createTetrisGameTable, createScoresTable]);
     } catch (error) {
       console.error("Error creating tables:", error);
     }

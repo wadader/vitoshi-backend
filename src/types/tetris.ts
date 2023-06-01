@@ -1,14 +1,23 @@
-interface TetrisScore {
+interface ActiveTetriminoState {
+  shape: TetrominoShapes;
+  rotationIndex: number;
+  bottomRow: number;
+  leftCol: number;
+  rightCol: number;
+}
+
+interface Score {
   total_score: number;
   play_time: number;
 }
 
-interface TetrisCreated {
+interface Created {
   gameId: number;
   gameIdentifier: Buffer;
 }
 
-type TetrisGrid = Array<Array<string | null>>;
+type Row = (TetrominoColors | null)[];
+type Grid = Row[];
 type TetrominoArray = ReadonlyArray<ReadonlyArray<number>>;
 
 // Define the TetrominoShapes type
@@ -25,69 +34,133 @@ type TetrominoColors =
   | "Orange";
 
 interface Tetromino {
-  shape: TetrominoArray;
+  rotations: TetrominoArray[];
   color: TetrominoColors;
 }
 
 export type {
-  TetrisScore,
-  TetrisCreated,
-  TetrisGrid,
+  Score,
+  Created,
+  Row,
+  Grid,
   Tetromino,
   TetrominoShapes,
+  ActiveTetriminoState,
 };
 
 const TETROMINOES: {
   [Key in TetrominoShapes]: Tetromino;
 } = {
   I: {
-    shape: [[1, 1, 1, 1]], // I shape
+    rotations: [[[1], [1], [1], [1]], [[1, 1, 1, 1]]],
     color: "Cyan",
   },
   O: {
-    shape: [
-      [1, 1],
-      [1, 1],
-    ], // O shape
+    rotations: [
+      [
+        [1, 1],
+        [1, 1],
+      ],
+    ],
     color: "Yellow",
   },
-  L: {
-    shape: [
-      [1, 0, 0],
-      [1, 1, 1],
-    ], // L shape
-    color: "Orange",
-  },
-  J: {
-    shape: [
-      [0, 0, 1],
-      [1, 1, 1],
-    ], // J shape
-    color: "Blue",
-  },
-  S: {
-    shape: [
-      [0, 1, 1],
-      [1, 1, 0],
-    ], // S shape
-    color: "Green",
-  },
   T: {
-    shape: [
-      [1, 1, 1],
-      [0, 1, 0],
-    ], // T shape
+    rotations: [
+      [
+        [0, 1, 0],
+        [1, 1, 1],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+        [1, 0],
+      ],
+      [
+        [1, 1, 1],
+        [0, 1, 0],
+      ],
+      [
+        [0, 1],
+        [1, 1],
+        [0, 1],
+      ],
+    ],
     color: "Purple",
   },
+  S: {
+    rotations: [
+      [
+        [0, 1, 1],
+        [1, 1, 0],
+      ],
+      [
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+    ],
+    color: "Green",
+  },
   Z: {
-    shape: [
-      [1, 1, 0],
-      [0, 1, 1],
-    ], // Z shape
+    rotations: [
+      [
+        [1, 1, 0],
+        [0, 1, 1],
+      ],
+      [
+        [0, 1],
+        [1, 1],
+        [1, 0],
+      ],
+    ],
     color: "Red",
   },
+  J: {
+    rotations: [
+      [
+        [0, 0, 1],
+        [1, 1, 1],
+      ],
+      [
+        [1, 1],
+        [1, 0],
+        [1, 0],
+      ],
+      [
+        [1, 1, 1],
+        [1, 0, 0],
+      ],
+      [
+        [0, 1],
+        [0, 1],
+        [1, 1],
+      ],
+    ],
+    color: "Blue",
+  },
+  L: {
+    rotations: [
+      [
+        [1, 0, 0],
+        [1, 1, 1],
+      ],
+      [
+        [1, 1],
+        [0, 1],
+        [0, 1],
+      ],
+      [
+        [1, 1, 1],
+        [0, 0, 1],
+      ],
+      [
+        [1, 0],
+        [1, 0],
+        [1, 1],
+      ],
+    ],
+    color: "Orange",
+  },
 };
-
-type Values = (typeof TETROMINOES)[TetrominoShapes];
 
 export { TETROMINOES };
