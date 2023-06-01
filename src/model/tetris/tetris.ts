@@ -231,18 +231,24 @@ export class Tetris {
 
     const nextRow = bottomRow + 1;
 
-    // Get bottom cells for each column
-    const bottomCells = tetromino
-      .map((row) => {
-        return row.findIndex((cell) => cell === 1);
-      })
-      .filter((index) => index !== -1); // filter out the -1s
+    // Initialize bottomCells
+    const bottomCells: number[] = Array(tetromino[0].length).fill(-1);
 
-    for (let col of bottomCells) {
-      const cellRow = nextRow + tetromino.length - 1;
+    // Compute bottomCells
+    for (let row = tetromino.length - 1; row >= 0; row--) {
+      for (let col = 0; col < tetromino[0].length; col++) {
+        if (tetromino[row][col] === 1 && row > bottomCells[col]) {
+          bottomCells[col] = row;
+        }
+      }
+    }
+
+    // Check if the new position is valid for each bottom cell
+    for (let col = 0; col < bottomCells.length; col++) {
+      const cellRow = nextRow + bottomCells[col];
       const cellCol = leftCol + col;
 
-      const isValid = await this.isValidPosition(cellRow, cellCol, currentGrid);
+      const isValid = this.isValidPosition(cellRow, cellCol, currentGrid);
       if (!isValid) {
         return false;
       }

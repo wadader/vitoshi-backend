@@ -8,7 +8,7 @@ import { Grid } from "../../../types/tetris";
 const GRID_WIDTH = 10;
 const GRID_HEIGHT = 20;
 
-const STARTING_GAME_TICK_TIME = 300;
+const STARTING_GAME_TICK_TIME = 200;
 
 export const tetris = new Tetris(GRID_HEIGHT, GRID_WIDTH);
 
