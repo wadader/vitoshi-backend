@@ -10,7 +10,7 @@ import { DefaultEventsMap } from "socket.io/dist/typed-events";
 import { Server as httpServer } from "http";
 import { corsOptions } from "../../../../app";
 import { connection } from "../../../../database/database";
-import { startGame } from "../tetris";
+import { queueRotate, startGame } from "../tetris";
 
 export class Io {
   io: TypedIo;
@@ -33,6 +33,11 @@ export class Io {
       socket.on("tetris:start", () => {
         console.log("starting tetris-id:", createdTetrisGameId);
         startGame(createdTetrisGameId, socket);
+      });
+
+      socket.on("tetris:rotate", () => {
+        console.log("rotating tetris-id:", createdTetrisGameId);
+        queueRotate(createdTetrisGameId, socket);
       });
     };
 

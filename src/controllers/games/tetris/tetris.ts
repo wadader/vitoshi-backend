@@ -8,7 +8,7 @@ import { Grid } from "../../../types/tetris";
 const GRID_WIDTH = 10;
 const GRID_HEIGHT = 20;
 
-const STARTING_GAME_TICK_TIME = 500;
+const STARTING_GAME_TICK_TIME = 250;
 
 export const tetris = new Tetris(GRID_HEIGHT, GRID_WIDTH);
 
@@ -71,46 +71,57 @@ export const getTetrisScoreEndpoint = async (req: Request, res: Response) => {
 };
 
 export async function startGame(gameId: number, socket: TypedSocket) {
-  const updatedGrid = await tetris.generateTetrominoAndGetUpdatedGrid(gameId);
+  try {
+    const updatedGrid = tetris.generateTetrominoAndGetUpdatedGrid(gameId);
 
-  tetris.gameIdToTickSpeed.set(gameId, STARTING_GAME_TICK_TIME);
+    tetris.gameIdToTickSpeed.set(gameId, STARTING_GAME_TICK_TIME);
+    tetris.gameIdToActions.set(gameId, []);
 
-  socket.emit("tetris:update", updatedGrid);
+    socket.emit("tetris:update", updatedGrid);
 
-  gameTick(gameId, socket);
+    gameTick(gameId, socket);
+  } catch (e) {
+    console.error("startGame-error:", e);
+  }
+}
+
+export async function queueRotate(gameId: number, socket: TypedSocket) {
+  try {
+    const currentQueuedActions = tetris.gameIdToActions.get(gameId);
+    if (!currentQueuedActions) throw "game id for queueRotate invalid";
+    currentQueuedActions.push("rotate");
+  } catch (e) {
+    console.error("queueRotate-error:", e);
+  }
 }
 
 let i = 0;
 
 async function gameTick(gameId: number, socket: TypedSocket) {
   try {
-    let updatedTetrisGrid: Grid;
+    let updatedTetrisGrid: Grid | undefined;
     const baseTickSpeed = tetris.gameIdToTickSpeed.get(gameId);
-    if (!baseTickSpeed) {
-      console.warn("game id invalid for tick speed");
-      return;
+    const actionsQueue = tetris.gameIdToActions.get(gameId);
+    if (baseTickSpeed === undefined || !actionsQueue)
+      throw "game id for tick invalid";
+
+    let firstInLineAction = actionsQueue.shift();
+    if (firstInLineAction === "rotate") {
+      let rotationResult = tetris.rotateActiveTetrimino(gameId);
+      if (rotationResult !== "invalid rotation")
+        updatedTetrisGrid = rotationResult;
     }
 
-    if (i === 3) {
-      const rotateResult = tetris.rotateActiveTetrimino(gameId);
-      if (rotateResult !== "invalid rotation") {
-        updatedTetrisGrid = rotateResult;
-
-        socket.emit("tetris:update", updatedTetrisGrid);
-
-        setTimeout(() => gameTick(gameId, socket), baseTickSpeed * i);
-        return;
-      }
-    } else {
-      i++;
+    if (i % 2 === 0) {
+      let softDropResult = tetris.softDrop(gameId);
+      if (softDropResult === "cannotMoveDown")
+        updatedTetrisGrid = tetris.generateTetrominoAndGetUpdatedGrid(gameId);
+      else updatedTetrisGrid = softDropResult;
     }
 
-    let softDropResult = tetris.softDrop(gameId);
-    if (softDropResult === "cannotMoveDown")
-      updatedTetrisGrid = tetris.generateTetrominoAndGetUpdatedGrid(gameId);
-    else updatedTetrisGrid = softDropResult;
+    if (updatedTetrisGrid) socket.emit("tetris:update", updatedTetrisGrid);
 
-    socket.emit("tetris:update", updatedTetrisGrid);
+    i++;
 
     setTimeout(() => gameTick(gameId, socket), baseTickSpeed);
   } catch (error) {

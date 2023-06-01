@@ -6,7 +6,7 @@ export interface ClientToServerEvents {
   "tetris:start": () => void;
   "tetris:moveLeft": () => void;
   "tetris:moveRight": () => void;
-  "tetris:Rotate": () => void;
+  "tetris:rotate": () => void;
   "tetris:drop": () => void; //Sent by the client to request dropping the current Tetrimino to the bottom instantly
 }
 

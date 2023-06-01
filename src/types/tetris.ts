@@ -38,6 +38,8 @@ interface Tetromino {
   color: TetrominoColors;
 }
 
+type Actions = "rotate" | "moveLeft" | "moveRight";
+
 export type {
   Score,
   Created,
@@ -46,6 +48,7 @@ export type {
   Tetromino,
   TetrominoShapes,
   ActiveTetriminoState,
+  Actions,
 };
 
 const TETROMINOES: {
