@@ -8,7 +8,7 @@ import { Grid } from "../../../types/tetris";
 const GRID_WIDTH = 10;
 const GRID_HEIGHT = 20;
 
-const STARTING_GAME_TICK_TIME = 250;
+const STARTING_GAME_TICK_TIME = 400;
 
 export const tetris = new Tetris(GRID_HEIGHT, GRID_WIDTH);
 
@@ -85,7 +85,27 @@ export async function startGame(gameId: number, socket: TypedSocket) {
   }
 }
 
-export async function queueRotate(gameId: number, socket: TypedSocket) {
+export async function queueMoveRight(gameId: number) {
+  try {
+    const currentQueuedActions = tetris.gameIdToActions.get(gameId);
+    if (!currentQueuedActions) throw "game id for queueRotate invalid";
+    currentQueuedActions.push("moveRight");
+  } catch (e) {
+    console.error("queueMoveRight-error:", e);
+  }
+}
+
+export async function queueMoveLeft(gameId: number) {
+  try {
+    const currentQueuedActions = tetris.gameIdToActions.get(gameId);
+    if (!currentQueuedActions) throw "game id for queueRotate invalid";
+    currentQueuedActions.push("moveLeft");
+  } catch (e) {
+    console.error("queueMoveLeft-error:", e);
+  }
+}
+
+export async function queueRotate(gameId: number) {
   try {
     const currentQueuedActions = tetris.gameIdToActions.get(gameId);
     if (!currentQueuedActions) throw "game id for queueRotate invalid";
@@ -105,14 +125,24 @@ async function gameTick(gameId: number, socket: TypedSocket) {
     if (baseTickSpeed === undefined || !actionsQueue)
       throw "game id for tick invalid";
 
-    let firstInLineAction = actionsQueue.shift();
-    if (firstInLineAction === "rotate") {
+    let action = actionsQueue.shift();
+    if (action === "rotate") {
       let rotationResult = tetris.rotateActiveTetrimino(gameId);
       if (rotationResult !== "invalid rotation")
         updatedTetrisGrid = rotationResult;
     }
 
-    if (i % 2 === 0) {
+    if (action === "moveLeft") {
+      let moveResult = tetris.moveActiveTetrominoAndUpdateGrid(gameId, "left");
+      if (moveResult !== "cannotMoveSideways") updatedTetrisGrid = moveResult;
+    }
+
+    if (action === "moveRight") {
+      let moveResult = tetris.moveActiveTetrominoAndUpdateGrid(gameId, "right");
+      if (moveResult !== "cannotMoveSideways") updatedTetrisGrid = moveResult;
+    }
+
+    if (i % 2 === 0 && i < 9) {
       let softDropResult = tetris.softDrop(gameId);
       if (softDropResult === "cannotMoveDown")
         updatedTetrisGrid = tetris.generateTetrominoAndGetUpdatedGrid(gameId);
