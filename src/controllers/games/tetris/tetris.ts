@@ -144,9 +144,10 @@ async function gameTick(gameId: number, socket: TypedSocket) {
 
     if (i % 2 === 0 && i < 9) {
       let softDropResult = tetris.softDrop(gameId);
-      if (softDropResult === "cannotMoveDown")
+      if (softDropResult === "cannotMoveDown") {
+        console.log("cannot move down");
         updatedTetrisGrid = tetris.generateTetrominoAndGetUpdatedGrid(gameId);
-      else updatedTetrisGrid = softDropResult;
+      } else updatedTetrisGrid = softDropResult;
     }
 
     if (updatedTetrisGrid) socket.emit("tetris:update", updatedTetrisGrid);
