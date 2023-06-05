@@ -12,8 +12,9 @@ import {
   Actions,
 } from "../../types/tetris";
 import { encryptor } from "../../utils/Encryption";
+import { tetris } from "../../controllers/games/tetris/tetris";
 
-export class Tetris {
+export class Tetris { 
   protected readonly GRID_HEIGHT: number;
   protected readonly GRID_WIDTH: number;
   protected readonly gameIdtoActivePiece: Map<number, ActiveTetriminoState> =
@@ -28,10 +29,10 @@ export class Tetris {
     this.GRID_WIDTH = Math.floor(width);
   }
 
-  async startAndGetId(
+  startAndGetId = async (
     userAddress: string,
     contestant: number
-  ): Promise<Created> {
+  ): Promise<Created> => {
     await this.createTablesIfNotExists();
 
     const gameIdentifierString = `${userAddress}_${contestant}`;
@@ -58,21 +59,11 @@ export class Tetris {
 
     const gameId = gameInsertResult.insertId;
 
-    // Create a blank grid for the game
-    const grid: Grid = [];
-    for (let row = 0; row < this.GRID_HEIGHT; row++) {
-      const rowData: Row = [];
-      for (let col = 0; col < this.GRID_WIDTH; col++) {
-        rowData.push(null);
-      }
-      grid.push(rowData);
-    }
-
     // Store the grid in the gameIdToGrid map
-    this.gameIdToGrid.set(gameId, grid);
+    this.gameIdToGrid.set(gameId, this.createEmptyGrid());
 
     return { gameId, gameIdentifier: game_identifier };
-  }
+  };
 
   async getScoreForContestant(contestant: number): Promise<Score | undefined> {
     try {
@@ -102,40 +93,22 @@ export class Tetris {
   }
 
   generateTetrominoAndGetUpdatedGrid(gameId: number) {
-    const newTetromino = this.createRandomTetromino();
+    const { Tetromino: newTetromino, shape } = this.createRandomTetromino();
 
-    const rotationIndex = 0;
-    const newTetromino_Oriented = newTetromino.rotations[rotationIndex];
-
-    // Determine the starting row and column
-    const startRow = 0;
-    const startCol = Math.floor(
-      (this.GRID_WIDTH - newTetromino_Oriented.length) / 2
-    );
-
-    const newShapeLetter = this.findTetriminoLetter(newTetromino);
-
-    const pieceWidth = newTetromino_Oriented[0].length; // Width of the tetromino's current rotation
-    const leftCol = startCol; // Left-most column is just the starting column
-    const rightCol = startCol + pieceWidth - 1; // Right-most column is the starting column plus the piece's width minus 1
-
-    // Store the current game state in memory
-    this.gameIdtoActivePiece.set(gameId, {
-      shape: newShapeLetter,
-      rotationIndex,
-      bottomRow: startRow,
-      leftCol,
-      rightCol,
-    });
-
-    const updatedGrid = this.insertTetrominoAndGetUpdatedGrid(
+    const { gameGrid, cellOnGrid } = this.insertTetrominoAndGetUpdatedGrid(
       gameId,
       newTetromino
     );
 
     //reset actions so new actions aren't carried forward to the new block
     this.gameIdToActions.set(gameId, []);
-    return updatedGrid;
+    this.gameIdtoActivePiece.set(gameId, {
+      cellOnGrid,
+      rotationIndex: 0,
+      shape,
+    });
+
+    return gameGrid;
   }
 
   softDrop(gameId: number): Grid | "cannotMoveDown" {
@@ -144,9 +117,6 @@ export class Tetris {
     if (!currentPieceState)
       throw new Error(`softDrop: no active piece found for ${gameId}`);
 
-    const { shape, rotationIndex, bottomRow, leftCol } = currentPieceState;
-    const nextRow = bottomRow + 1;
-
     const canMoveDown = this.canTetrominoMoveDown(gameId);
 
     if (!canMoveDown) {
@@ -154,29 +124,29 @@ export class Tetris {
     }
 
     // Get the current grid
-    const clearedGrid = this.clearCurrentTetrimino(gameId, "save");
+    const clearedGrid = this.clearCurrentTetromino(gameId, "save");
 
-    const updatedGrid = clearedGrid;
+    const updatedGrid = structuredClone(clearedGrid); // remember to clone it so it doesn't reference the same array
 
-    // Get the tetromino
-    const tetromino = TETROMINOES[shape];
-    const orientedTetromino = tetromino.rotations[rotationIndex];
+    const color = TETROMINOES[currentPieceState.shape].color;
+
+    let newCellOnGrid: Grid = this.createEmptyGrid();
 
     // Update the grid with the tetromino in the new position
-    for (let i = 0; i < orientedTetromino.length; i++) {
-      for (let j = 0; j < orientedTetromino[i].length; j++) {
-        if (orientedTetromino[i][j] === 1) {
-          const row = nextRow + i;
-          const col = leftCol + j;
-
-          updatedGrid[row][col] = tetromino.color;
+    for (let row = 0; row < currentPieceState.cellOnGrid.length; row++) {
+      for (let col = 0; col < currentPieceState.cellOnGrid[row].length; col++) {
+        if (currentPieceState.cellOnGrid[row][col] !== null) {
+          updatedGrid[row + 1][col] = color;
+          newCellOnGrid[row + 1][col] = color;
         }
       }
     }
 
     // Update the piece state
-    currentPieceState.bottomRow = nextRow;
-    this.gameIdtoActivePiece.set(gameId, currentPieceState);
+    this.gameIdtoActivePiece.set(gameId, {
+      ...currentPieceState,
+      cellOnGrid: newCellOnGrid,
+    });
 
     // Update the grid in the map
     this.gameIdToGrid.set(gameId, updatedGrid);
@@ -191,44 +161,57 @@ export class Tetris {
 
     if (currentPieceState.shape === "O") return "invalid rotation";
 
-    const { rotationIndex, shape, bottomRow, leftCol } = currentPieceState;
+    const { rotationIndex, shape, cellOnGrid } = currentPieceState;
 
     // Compute the next rotation index
     const nextRotationIndex =
       (rotationIndex + 1) % TETROMINOES[shape].rotations.length;
-    // Clear the current tetrimino from the grid
-
-    const SimulatedClearedGrid = this.clearCurrentTetrimino(gameId, "simulate");
-
-    // Check if the rotation is valid
-    if (
-      !this.isValidRotation(gameId, nextRotationIndex, SimulatedClearedGrid)
-    ) {
-      console.log("Rotation is not valid");
-      return "invalid rotation";
-    }
-
-    // Update the rotation index of the active tetrimino
-    currentPieceState.rotationIndex = nextRotationIndex;
-    this.gameIdtoActivePiece.set(gameId, currentPieceState);
 
     // Get the tetrimino
     const tetrimino = TETROMINOES[shape];
     const orientedTetrimino = tetrimino.rotations[nextRotationIndex];
 
-    // Clone the grid
+    // Clear the current tetrimino from the grid
+    const SimulatedClearedGrid = this.clearCurrentTetromino(gameId, "simulate");
+
+    // Create a new cellOnGrid for the rotated tetrimino
+    const newCellOnGrid: Grid = this.createEmptyGrid();
+
+    for (let i = 0; i < cellOnGrid.length; i++) {
+      for (let j = 0; j < cellOnGrid[i].length; j++) {
+        if (cellOnGrid[i][j] !== null) {
+          // Compute the new rotated position of the cell
+          const newRow = j;
+          const newCol = orientedTetrimino[0].length - 1 - i;
+          newCellOnGrid[newRow][newCol] = tetrimino.color;
+        }
+      }
+    }
+
+    // Check if the new position is valid for each cell in newCellOnGrid
+    for (let row = 0; row < newCellOnGrid.length; row++) {
+      for (let col = 0; col < newCellOnGrid[row].length; col++) {
+        if (
+          newCellOnGrid[row][col] !== null &&
+          (!this.isValidPosition(row, col, SimulatedClearedGrid) ||
+            SimulatedClearedGrid[row][col] !== null)
+        ) {
+          return "invalid rotation";
+        }
+      }
+    }
+
+    // Update the rotation index of the active tetrimino
+    currentPieceState.rotationIndex = nextRotationIndex;
+    currentPieceState.cellOnGrid = newCellOnGrid;
+    this.gameIdtoActivePiece.set(gameId, currentPieceState);
+
+    // Update the grid with the tetrimino in the new position
     const updatedGrid = SimulatedClearedGrid;
-
-    // Update the grid with the tetrimino in the new orientation
-    for (let i = 0; i < orientedTetrimino.length; i++) {
-      for (let j = 0; j < orientedTetrimino[i].length; j++) {
-        if (orientedTetrimino[i][j] === 1) {
-          const row = bottomRow + i;
-          const col = leftCol + j;
-
-          if (this.isValidPosition(row, col, updatedGrid)) {
-            updatedGrid[row][col] = tetrimino.color;
-          }
+    for (let i = 0; i < newCellOnGrid.length; i++) {
+      for (let j = 0; j < newCellOnGrid[i].length; j++) {
+        if (newCellOnGrid[i][j] !== null) {
+          updatedGrid[i][j] = tetrimino.color;
         }
       }
     }
@@ -259,33 +242,29 @@ export class Tetris {
       return "cannotMoveSideways";
     }
 
-    const newLeftCol =
-      moveDirection === "left"
-        ? prevPieceState.leftCol - 1
-        : prevPieceState.leftCol + 1;
-
     // Clear the current piece from the grid
-    const clearedGrid = this.clearCurrentTetrimino(gameId, "save");
+    const clearedGrid = this.clearCurrentTetromino(gameId, "save");
 
     const updatedGrid = structuredClone(clearedGrid);
 
-    const tetromino =
-      TETROMINOES[prevPieceState.shape].rotations[prevPieceState.rotationIndex];
+    let offsetX: number = moveDirection === "left" ? -1 : 1;
 
-    for (let row = 0; row < tetromino.length; row++) {
-      for (let col = 0; col < tetromino[0].length; col++) {
-        if (tetromino[row][col]) {
-          updatedGrid[prevPieceState.bottomRow + row][newLeftCol + col] =
-            TETROMINOES[prevPieceState.shape].color;
+    // Update the piece state and the game grid
+    for (let row = 0; row < prevPieceState.cellOnGrid.length; row++) {
+      for (let col = 0; col < prevPieceState.cellOnGrid[0].length; col++) {
+        if (prevPieceState.cellOnGrid[row][col]) {
+          let newCol = col + offsetX;
+          updatedGrid[row][newCol] = TETROMINOES[prevPieceState.shape].color;
+
+          // Update the cellOnGrid property as well
+          prevPieceState.cellOnGrid[row][newCol] =
+            prevPieceState.cellOnGrid[row][col];
+          prevPieceState.cellOnGrid[row][col] = null;
         }
       }
     }
 
-    // Update the piece state and the game grid
-    this.gameIdtoActivePiece.set(gameId, {
-      ...prevPieceState,
-      leftCol: newLeftCol,
-    });
+    this.gameIdtoActivePiece.set(gameId, prevPieceState);
     this.gameIdToGrid.set(gameId, updatedGrid);
 
     return updatedGrid;
@@ -301,48 +280,24 @@ export class Tetris {
     if (!currentPieceState || !currentGrid)
       throw "gameId for checking canTetrominoMoveSideways invalid";
 
-    const { shape, rotationIndex, bottomRow, leftCol, rightCol } =
-      currentPieceState;
-    const tetromino = TETROMINOES[shape].rotations[rotationIndex];
+    const { cellOnGrid } = currentPieceState;
 
-    const nextCol = direction === "left" ? leftCol - 1 : rightCol + 1;
-
-    // Compute sideCells
-    const sideCells: number[] = Array(tetromino.length).fill(-1);
-
-    // Compute sideCells for left or right
+    let offset: number;
     if (direction === "left") {
-      for (let row = 0; row < tetromino.length; row++) {
-        for (let col = 0; col < tetromino[row].length; col++) {
-          if (
-            tetromino[row][col] === 1 &&
-            (sideCells[row] === -1 || col < sideCells[row])
-          ) {
-            sideCells[row] = col;
-          }
-        }
-      }
+      offset = -1;
     } else {
-      for (let row = 0; row < tetromino.length; row++) {
-        for (let col = tetromino[row].length - 1; col >= 0; col--) {
-          if (
-            tetromino[row][col] === 1 &&
-            (sideCells[row] === -1 || col > sideCells[row])
-          ) {
-            sideCells[row] = col;
-          }
-        }
-      }
+      offset = 1;
     }
 
-    // Check if the new position is valid for each side cell
-    for (let row = 0; row < sideCells.length; row++) {
-      const cellRow = bottomRow + row;
-      const cellCol = nextCol;
-
-      const isValid = this.isValidPosition(cellRow, cellCol, currentGrid);
-      if (!isValid) {
-        return false;
+    for (let row = 0; row < cellOnGrid.length; row++) {
+      for (let col = 0; col < cellOnGrid[0].length; col++) {
+        if (cellOnGrid[row][col] !== null) {
+          const newCol = col + offset;
+          // Use isValidPosition to check if the new position is valid
+          if (!this.isValidPosition(row, newCol, currentGrid)) {
+            return false;
+          }
+        }
       }
     }
 
@@ -363,7 +318,7 @@ export class Tetris {
     return true;
   }
 
-  protected clearCurrentTetrimino(
+  protected clearCurrentTetromino(
     gameId: number,
     simulateOrSave: "save" | "simulate"
   ): Grid {
@@ -371,26 +326,19 @@ export class Tetris {
     const currentGrid = this.gameIdToGrid.get(gameId);
 
     if (!currentPieceState || !currentGrid)
-      throw new Error(`clearCurrentTetrimino: invalid game id ${gameId}`);
-
-    const { shape, rotationIndex, bottomRow, leftCol } = currentPieceState;
+      throw new Error(`clearCurrentTetromino: invalid game id ${gameId}`);
 
     const clearedGrid = structuredClone(currentGrid);
 
-    // Get the tetrimino
-    const tetrimino = TETROMINOES[shape];
-    const orientedTetromino = tetrimino.rotations[rotationIndex];
-
-    // Clear the current tetromino from the grid
-    for (let i = 0; i < orientedTetromino.length; i++) {
-      for (let j = 0; j < orientedTetromino[i].length; j++) {
-        if (orientedTetromino[i][j] === 1) {
-          const row = bottomRow + i;
-          const col = leftCol + j;
-          clearedGrid[row][col] = null;
+    // Clear the current tetrimino from the grid using cellOnGrid
+    for (let i = 0; i < currentPieceState.cellOnGrid.length; i++) {
+      for (let j = 0; j < currentPieceState.cellOnGrid[0].length; j++) {
+        if (currentPieceState.cellOnGrid[i][j]) {
+          clearedGrid[i][j] = null;
         }
       }
     }
+
     if (simulateOrSave === "save") this.gameIdToGrid.set(gameId, clearedGrid);
 
     return clearedGrid;
@@ -406,7 +354,7 @@ export class Tetris {
     if (!currentPieceState)
       throw new Error(`isValidRotation: invalid game id ${gameId}`);
 
-    const { shape, bottomRow, leftCol } = currentPieceState;
+    const { shape } = currentPieceState;
 
     // Get the next rotation shape of the tetromino
     const nextRotatedTetromino =
@@ -415,8 +363,8 @@ export class Tetris {
     for (let i = 0; i < nextRotatedTetromino.length; i++) {
       for (let j = 0; j < nextRotatedTetromino[i].length; j++) {
         if (nextRotatedTetromino[i][j] === 1) {
-          const row = bottomRow + i;
-          const col = leftCol + j;
+          const row = i;
+          const col = j;
 
           // Check if the new rotated shape collides with existing cells or goes beyond the grid boundaries
           if (!this.isValidPosition(row, col, forGrid)) {
@@ -439,37 +387,24 @@ export class Tetris {
 
   protected canTetrominoMoveDown(gameId: number): boolean {
     const currentPieceState = this.gameIdtoActivePiece.get(gameId);
-    const currentGrid = this.gameIdToGrid.get(gameId);
 
-    if (!currentPieceState || !currentGrid)
+    if (!currentPieceState)
       throw "gameId for checking canTetrominoMoveDown invalid";
 
-    const { shape, rotationIndex, bottomRow, leftCol, rightCol } =
-      currentPieceState;
-    const tetromino = TETROMINOES[shape].rotations[rotationIndex];
+    const { cellOnGrid } = currentPieceState;
 
-    const nextRow = bottomRow + 1;
+    // Create a version of the grid that doesn't include the currently active tetromino
+    const clearedGrid = this.clearCurrentTetromino(gameId, "simulate");
 
-    // Initialize bottomCells
-    const bottomCells: number[] = Array(tetromino[0].length).fill(-1);
-
-    // Compute bottomCells
-    for (let row = tetromino.length - 1; row >= 0; row--) {
-      for (let col = 0; col < tetromino[0].length; col++) {
-        if (tetromino[row][col] === 1 && row > bottomCells[col]) {
-          bottomCells[col] = row;
+    // Check if the new position is valid for each cell
+    for (let row = 0; row < cellOnGrid.length; row++) {
+      for (let col = 0; col < cellOnGrid[row].length; col++) {
+        if (cellOnGrid[row][col] !== null) {
+          // Check if cell below is inside grid bounds and not occupied
+          if (!this.isValidPosition(row + 1, col, clearedGrid)) {
+            return false;
+          }
         }
-      }
-    }
-
-    // Check if the new position is valid for each bottom cell
-    for (let col = 0; col < bottomCells.length; col++) {
-      const cellRow = nextRow + bottomCells[col];
-      const cellCol = leftCol + col;
-
-      const isValid = this.isValidPosition(cellRow, cellCol, currentGrid);
-      if (!isValid) {
-        return false;
       }
     }
 
@@ -480,11 +415,13 @@ export class Tetris {
   protected insertTetrominoAndGetUpdatedGrid(
     gameId: number,
     tetromino: Tetromino
-  ): Grid {
+  ): { gameGrid: Grid; cellOnGrid: Grid } {
     const tetriminoArray = tetromino.rotations[0];
 
     const startRow = 0; // Top row of the grid
-    const startCol = Math.floor((this.GRID_WIDTH - tetriminoArray.length) / 2); // Center column of the grid
+    const startCol = Math.floor(
+      (this.GRID_WIDTH - tetriminoArray[0].length) / 2
+    ); // Center column of the grid
 
     const prevGrid = this.gameIdToGrid.get(gameId);
 
@@ -492,7 +429,9 @@ export class Tetris {
       // Copy the previous grid to update it with the new tetromino
       const updatedGrid: Grid = [...prevGrid];
 
-      // Insert the tetromino into the grid
+      const cellOnGrid = this.createEmptyGrid();
+
+      // Insert the tetromino into the grid and update the cells occupied on grid
       for (let row = 0; row < tetriminoArray.length; row++) {
         const gridRow = updatedGrid[startRow + row];
         const tetrominoRow = tetriminoArray[row];
@@ -503,25 +442,42 @@ export class Tetris {
 
           // Update the cell value in the grid with the tetromino color
           gridRow[gridCol] = cellValue === 1 ? tetromino.color : null;
+
+          // Update the cells occupied on grid
+          cellOnGrid[startRow + row][startCol + col] =
+            cellValue === 1 ? tetromino.color : null;
         }
       }
 
       // Store the updated grid in the map
       this.gameIdToGrid.set(gameId, updatedGrid);
 
-      return updatedGrid;
+      return { gameGrid: updatedGrid, cellOnGrid };
     }
 
-    throw new Error(`Game with ID ${gameId} not found.`);
+    throw new Error(`Grid with ID ${gameId} not found.`);
   }
 
   // Function to create a random tetromino
-  protected createRandomTetromino(): Tetromino {
+  protected createRandomTetromino(): {
+    Tetromino: Tetromino;
+    shape: TetrominoShapes;
+  } {
     // Randomly select a tetromino
     const keys = Object.keys(TETROMINOES) as TetrominoShapes[];
     const randomKey = keys[Math.floor(Math.random() * keys.length)];
-    return TETROMINOES[randomKey];
+    return { Tetromino: TETROMINOES[randomKey], shape: randomKey };
   }
+
+  createEmptyGrid = (): Grid => {
+    const matrix: null[][] = [];
+
+    for (let i = 0; i < this.GRID_HEIGHT; i++) {
+      matrix[i] = new Array(this.GRID_WIDTH).fill(null);
+    }
+
+    return matrix;
+  };
 
   protected async createTablesIfNotExists(): Promise<void> {
     try {
