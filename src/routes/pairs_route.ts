@@ -16,6 +16,6 @@ pairsRouter.get("/score", getPairsScoreEndpoint);
 pairsRouter.get("/all-scores", getAllCompletedGames);
 pairsRouter.post("/pairs", verifyUser, verifyNftOwnership, handleStartPairs);
 pairsRouter.patch("/zone", verifyUser, handleClickZone);
-pairsRouter.post("/abandon", abandonGameEndpoint);
+pairsRouter.post("/abandon", verifyUser, abandonGameEndpoint);
 
 export { pairsRouter };
