@@ -337,10 +337,7 @@ export async function startSkippingStones(
     const contestant = Number(req.body.contestant);
     const userAddress: string = req.body.userAddress;
 
-    const createSkippingStonesTablesPromise =
-      getCreateSkippingStonesTablesPromise();
-
-    await createSkippingStonesTablesPromise;
+    await getCreateSkippingStonesTablesPromise();
 
     const score = await getScoreByContestant(contestant);
     if (score !== undefined)
@@ -452,7 +449,7 @@ const endSkippingStones = async (gameId: number) => {
   });
 };
 
-export async function getAllDidPass(
+export async function getAllRecords(
   req: Request,
   res: Response,
   next: NextFunction
@@ -460,6 +457,8 @@ export async function getAllDidPass(
   try {
     // Get the userAddress from the query parameters
     const userAddress = req.query.userAddress as string;
+
+    await getCreateSkippingStonesTablesPromise();
 
     // Retrieve all did pass records
     const allDidPassRecords = await getAllDidPassRecordsPromise();
@@ -485,7 +484,7 @@ export async function getAllDidPass(
     // Send the response as JSON
     res.json(response);
   } catch (e) {
-    console.error(e, getAllDidPass);
+    console.error("getAllDidPass-e", e);
     res.status(500).json({ error: "error getting records" });
   }
 }
