@@ -9,6 +9,7 @@ const envArg: EnvClassConstructorArgs = {
     TETRIS_KEY: process.env.TETRIS_KEY,
     SLIDER_GAMETIME_SECONDS: process.env.SLIDER_GAMETIME_SECONDS,
     TETRIS_GAMETIME_SECONDS: process.env.TETRIS_GAMETIME_SECONDS,
+    PAIRS_GAMETIME_SECONDS: process.env.PAIRS_GAMETIME_SECONDS,
   },
   DbEnv: {
     HOST: process.env.DB_HOST,

@@ -3,6 +3,7 @@ import { connection } from "../../../database/database";
 import { NoGameForContestant } from "../../../types/error";
 import { CompletedPairsRecord } from "../../../types/pairs";
 import { MysqlError } from "mysql";
+import { env_Vars } from "../../../config/config";
 
 export const handleStartPairs = async (
   req: Request,
@@ -28,6 +29,9 @@ export const handleStartPairs = async (
       res
         .status(400)
         .json({ status: false, message: "contestant already played pairs" });
+
+      setUserTimeOutTimers(PAIRS_GAME_TIME_SECONDS, userAddress, contestant);
+
       return;
     }
 
@@ -335,6 +339,36 @@ export const getAllCompletedGames = (req: Request, res: Response) => {
       }
     }
   );
+};
+
+const setUserTimeOutTimers = async (
+  gameTotalTimeInSeconds: number,
+  _userAddress: string,
+  _contestant: number
+) => {
+  const gameTotalTime = gameTotalTimeInSeconds * 1000;
+
+  const totalTetrisTimer = setTimeout(() => {
+    abandonPairsGame(_userAddress, _contestant);
+  }, gameTotalTime);
+
+  const userClickIdentifier = `${_userAddress}-${_contestant}`;
+
+  pairsTotalGameTimerMap.set(userClickIdentifier, totalTetrisTimer);
+};
+
+const clearTimers = (_userClickIdentifier: string) => {
+  const sliderTotalGameTimer = getUserTimers(_userClickIdentifier);
+
+  clearTimeout(sliderTotalGameTimer);
+
+  pairsTotalGameTimerMap.delete(_userClickIdentifier);
+};
+
+const getUserTimers = (_userClickIdentifier: string) => {
+  const sliderTotalGameTimer = pairsTotalGameTimerMap.get(_userClickIdentifier);
+
+  return sliderTotalGameTimer;
 };
 
 const getPairsPlayTimeAndClicks = async (_contestant: number) => {
@@ -892,6 +926,7 @@ const completePairsThenGetPlayTime = async (
 
   await completeGamePromise;
   isUserClickProcessingMap.delete(_userClickIdentifier);
+  clearTimers(_userClickIdentifier);
   return playTime;
 };
 
@@ -1011,4 +1046,8 @@ const handleClickWhenNoCardRevealed = async (
   isUserClickProcessingMap.set(userClickIdentifier, false);
 };
 
+const PAIRS_GAME_TIME_SECONDS = env_Vars.Game.PAIRS_GAMETIME_SECONDS;
+
 const isUserClickProcessingMap = new Map<string, boolean>();
+
+const pairsTotalGameTimerMap = new Map<string, NodeJS.Timeout>();

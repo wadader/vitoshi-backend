@@ -6,6 +6,7 @@ export interface GameEnv {
   TETRIS_KEY: string;
   SLIDER_GAMETIME_SECONDS: number;
   TETRIS_GAMETIME_SECONDS: number;
+  PAIRS_GAMETIME_SECONDS: number;
 }
 
 export interface DbEnv {
@@ -42,6 +43,7 @@ interface GameProcessEnvArg {
   TETRIS_KEY: string | undefined;
   TETRIS_GAMETIME_SECONDS: string | undefined;
   SLIDER_GAMETIME_SECONDS: string | undefined;
+  PAIRS_GAMETIME_SECONDS: string | undefined;
 }
 
 interface DbProcessEnvArg {
