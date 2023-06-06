@@ -124,6 +124,8 @@ export const getSliderScoreEndpoint = async (
       return;
     }
 
+    await createSliderTableIfNotExists();
+
     const sliderGameScore = await getContestantScore(Number(contestant));
     if (!sliderGameScore) {
       const noGameFoundForContestant: NoGameForContestant = {
@@ -191,7 +193,9 @@ const getAllSliderScoresFunc = async () => {
         FROM
           slider
         WHERE
-          play_time IS NOT NULL`;
+          play_time IS NOT NULL
+        ORDER BY
+          play_time ASC, times_clicked ASC`;
 
       connection.query(getAllScoresQuery, function (err, result) {
         if (err) {
@@ -219,7 +223,10 @@ const getUserSliderScoresFunc = async (userAddress: string) => {
         WHERE
           play_time IS NOT NULL
         AND
-          user_address = ?`;
+          user_address = ?
+        ORDER BY
+          play_time ASC, times_clicked ASC
+          `;
 
       connection.query(
         getUserScoresQuery,

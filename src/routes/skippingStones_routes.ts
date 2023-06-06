@@ -1,23 +1,18 @@
 import express from "express";
 import {
-  getAllDidPass,
+  getAllRecords,
   getSkippingStonesScoreEndpoint,
   guess,
-  startSkippingStones,
+  startSkippingStones as startStones,
 } from "../controllers/games/skippingStones/skippingStones";
 import { verifyUser } from "../middleware/authentication/verifyUser";
-import { verifyNftOwnership } from "../middleware/nft/verifyNftOwnership";
+import { verifyNftOwnership as verifyNft } from "../middleware/nft/verifyNftOwnership";
 
-const skippingStonesRouter = express.Router();
+const stonesRouter = express.Router();
 
-skippingStonesRouter.post(
-  "/skippingStones",
-  verifyUser,
-  verifyNftOwnership,
-  startSkippingStones
-);
-skippingStonesRouter.post("/guess", verifyUser, guess);
-skippingStonesRouter.get("/score", getSkippingStonesScoreEndpoint);
-skippingStonesRouter.get("/all-scores", getAllDidPass);
+stonesRouter.post("/skippingStones", verifyUser, verifyNft, startStones);
+stonesRouter.post("/guess", verifyUser, guess);
+stonesRouter.get("/score", getSkippingStonesScoreEndpoint);
+stonesRouter.get("/all-scores", getAllRecords);
 
-export { skippingStonesRouter };
+export { stonesRouter as skippingStonesRouter };
