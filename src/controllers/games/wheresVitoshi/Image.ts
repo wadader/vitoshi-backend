@@ -1,21 +1,19 @@
 class WheresVitoshiImg {
-  private vitoshiCoordsSet: number[][];
+  private readonly vitoshiCoordsSet = [
+    [4552, 2425],
+    [6426, 319],
+    [1353, 859],
+    [587, 2993],
+    [3484, 2936],
+    [5334, 1867],
+    [6134, 1885],
+    [5374, 2599],
+    [7226, 4240],
+    [3915, 4318],
+    [4141, 3612],
+  ] as const;
 
-  constructor() {
-    this.vitoshiCoordsSet = [
-      [4552, 2425],
-      [6426, 319],
-      [1353, 859],
-      [587, 2993],
-      [3484, 2936],
-      [5334, 1867],
-      [6134, 1885],
-      [5374, 2599],
-      [7226, 4240],
-      [3915, 4318],
-      [4141, 3612],
-    ];
-  }
+  readonly name: string = "world";
 
   private getRandomInt(min: number, max: number) {
     //random num generator (inclusive)

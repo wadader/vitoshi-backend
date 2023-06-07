@@ -2,7 +2,6 @@ import { connection } from "../../../database/database";
 import {
   WheresVitoshiRecord,
   WheresVitoshiGuessReq,
-  User,
   CompletedWheresVitoshiRecord,
 } from "../../../types/wheresVitoshi";
 import { Img } from "./Image";
@@ -45,10 +44,13 @@ class wheresVitoshiClass {
     guess: WheresVitoshiGuessReq
   ): Promise<
     | { isVitoshiFound: boolean; playTime: number | undefined }
-    | "game already played"
+    | "game already played or not found"
   > {
-    const isGameRunning = await this.getIsGameRunningPromise(guess.gameId);
-    if (!isGameRunning) return "game already played";
+    const isGameRunning = await this.getIsGameRunning(
+      guess.userAddress,
+      guess.gameId
+    );
+    if (!isGameRunning) return "game already played or not found";
 
     const distance = await this.getDistanceFromAnswer(guess);
     // Add the guess record to the wheres_vitoshi_guesses table
@@ -63,6 +65,8 @@ class wheresVitoshiClass {
   }
 
   async getAllCompletedGames() {
+    await this.getCreateTablePromise();
+
     const getAllCompletedGamesPromise = new Promise<
       CompletedWheresVitoshiRecord[]
     >(function (resolve, reject) {
@@ -74,7 +78,7 @@ class wheresVitoshiClass {
     WHERE
       play_time IS NOT NULL
     ORDER BY
-      play_time ASC;
+    play_time ASC, guesses ASC
       `;
 
       connection.query(getDidPass, function (err, result) {
@@ -87,7 +91,9 @@ class wheresVitoshiClass {
   }
 
   async getCompletedGamesByUserAddress(userAddress: string) {
-    const getCompletedGamesPromise = new Promise<CompletedWheresVitoshiRecord[]>(function (resolve, reject) {
+    const getCompletedGamesPromise = new Promise<
+      CompletedWheresVitoshiRecord[]
+    >(function (resolve, reject) {
       const getCompletedGamesQuery = `
         SELECT
           user_address, contestant, play_time, guesses
@@ -99,22 +105,25 @@ class wheresVitoshiClass {
         ORDER BY
           play_time ASC;
       `;
-  
-      connection.query(getCompletedGamesQuery, [userAddress], function (err, result) {
-        if (err) {
-          reject(err);
-        } else {
-          resolve(result);
+
+      connection.query(
+        getCompletedGamesQuery,
+        [userAddress],
+        function (err, result) {
+          if (err) {
+            reject(err);
+          } else {
+            resolve(result);
+          }
         }
-      });
+      );
     });
-  
+
     return getCompletedGamesPromise;
   }
-  
 
   async abandonGame(userAddress: string, contestant: number): Promise<void> {
-    const isGameRunning = this.getIsGameRunningByUser(userAddress, contestant);
+    const isGameRunning = this.getIsGameRunning(userAddress, contestant);
     if (!isGameRunning) return;
 
     const updateQuery = `
@@ -140,8 +149,7 @@ class wheresVitoshiClass {
       );
     });
   }
-
-  protected async getIsGameRunningPromise(gameId: number) {
+  protected async getIsGameRunning(userAddress: string, gameId: number) {
     const getIsGameRunningPromise = new Promise<boolean>(function (
       resolve,
       reject
@@ -152,42 +160,12 @@ class wheresVitoshiClass {
     FROM
       wheres_vitoshi
     WHERE
-      wheres_vitoshi_game_id = ?
+      user_address = ? AND wheres_vitoshi_game_id = ?
       `;
 
       connection.query(
         isGameRunningRunningQuery,
-        [gameId],
-        function (err, result) {
-          if (err) {
-            reject(err);
-          } else resolve(result[0].is_wheres_vitoshi_running);
-        }
-      );
-    });
-    return getIsGameRunningPromise;
-  }
-
-  protected async getIsGameRunningByUser(
-    userAddress: string,
-    contestant: number
-  ) {
-    const getIsGameRunningPromise = new Promise<boolean>(function (
-      resolve,
-      reject
-    ) {
-      const isGameRunningRunningQuery = `
-    SELECT
-      is_wheres_vitoshi_running 
-    FROM
-      wheres_vitoshi
-    WHERE
-      user_address = ? AND contestant = ?
-      `;
-
-      connection.query(
-        isGameRunningRunningQuery,
-        [userAddress, contestant],
+        [userAddress, gameId],
         function (err, result) {
           if (err) {
             reject(err);
@@ -263,11 +241,13 @@ class wheresVitoshiClass {
     }
   };
 
-  getGamesByContestant = async function (_contestant: number) {
+  getGamesByContestant = async (_contestant: number) => {
+    await this.getCreateTablePromise();
+
     const getGamesByUserPromise = new Promise<
       [{ guesses: number; play_time: number | null }] | []
     >(function (resolve, reject) {
-      const getWheresVitoshiGamesQuery = `*
+      const getWheresVitoshiGamesQuery = `
     SELECT
       guesses,play_time
     FROM
@@ -349,7 +329,7 @@ class wheresVitoshiClass {
   }
 
   protected async addGuessRecord(
-    { guess, user, gameId }: WheresVitoshiGuessReq,
+    { guess, gameId }: WheresVitoshiGuessReq,
     distance: number
   ) {
     const query = `INSERT INTO wheres_vitoshi_guesses (placed_x, placed_y, dist, wheres_vitoshi_game_id)
@@ -382,40 +362,31 @@ class wheresVitoshiClass {
   protected async getDistanceFromAnswer({
     gameId,
     guess,
-    user,
   }: WheresVitoshiGuessReq) {
-    const imgNum = await this.getImgNumByUserAndGame(user, gameId);
+    const imgNum = await this.getImgForGame(gameId);
 
     const correctX = Img.getImgCoords(imgNum)[0];
     const correctY = Img.getImgCoords(imgNum)[1];
 
-    // const CorrectYScaled = correctX * guess.Hratio + guess.imgFromTop - 30;
-    // const CorrectXScaled = correctY * guess.Wratio + guess.imgFromLeft - 30;
-
     const CorrectYScaled = correctY * guess.Hratio;
     const CorrectXScaled = correctX * guess.Wratio;
-
-    // console.log(
-    //   "CorrectXScaled:" + CorrectXScaled + ", CorrectYScaled:" + CorrectYScaled
-    // );
-    // console.log("guessX:" + guess.placedX + ", guessY:" + guess.placedY);
 
     const dist = Math.sqrt(
       (guess.placedX - CorrectXScaled) ** 2 +
         (guess.placedY - CorrectYScaled) ** 2
     );
 
-    // console.log(dist, "dist");
-
     return dist;
   }
-  protected getImgNumByUserAndGame(
-    user: User,
-    gameId: number
-  ): Promise<number> {
-    const sql = `SELECT img_num FROM wheres_vitoshi
-                 WHERE user_address = ? AND contestant = ? AND wheres_vitoshi_game_id = ?`;
-    const values = [user.userAddress, user.contestant, gameId];
+  protected getImgForGame(gameId: number): Promise<number> {
+    const sql = `
+    SELECT
+      img_num
+    FROM
+      wheres_vitoshi
+    WHERE
+      wheres_vitoshi_game_id = ?`;
+    const values = [gameId];
     return new Promise((resolve, reject) => {
       connection.query(sql, values, (error, results: WheresVitoshiRecord[]) => {
         if (error) {
