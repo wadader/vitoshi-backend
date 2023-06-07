@@ -7,10 +7,16 @@ import {
   getAllCompletedGames,
 } from "../controllers/games/wheresVitoshi";
 import { verifyUser } from "../middleware/authentication/verifyUser";
+import { verifyNftOwnership } from "../middleware/nft/verifyNftOwnership";
 
 const wheresVitoshiRouter = express.Router();
 
-wheresVitoshiRouter.post("/wheresVitoshi", verifyUser, startWheresVitoshi);
+wheresVitoshiRouter.post(
+  "/wheresVitoshi",
+  verifyUser,
+  verifyNftOwnership,
+  startWheresVitoshi
+);
 wheresVitoshiRouter.post("/guess", verifyUser, guess);
 wheresVitoshiRouter.post("/abandon", verifyUser, abandonGame);
 wheresVitoshiRouter.get("/all-scores", getAllCompletedGames);

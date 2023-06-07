@@ -15,6 +15,9 @@ export async function startWheresVitoshi(
     const contestant: number = Number(req.body.contestant);
     const userAddress: string = req.body.userAddress;
 
+    if (!contestant || !userAddress) {
+      return res.status(400).json({ message: "user details missing" });
+    }
     await wheresVitoshi.createTable();
 
     const gameAlreadyPlayedByContestant =
@@ -53,10 +56,12 @@ export async function guess(req: Request, res: Response, next: NextFunction) {
   try {
     const guessReq = req.body;
 
+    console.log("guessReq:", guessReq);
+
     if (isWheresVitoshiGuessReq(guessReq)) {
       const guessRes = await wheresVitoshi.guess(guessReq);
-      if (guessRes === "game already played") {
-        res.status(400).json({ message: "game is not running" });
+      if (guessRes === "game already played or not found") {
+        res.status(400).json({ message: "game already played or not found" });
       } else {
         const { playTime, isVitoshiFound } = guessRes;
         res.status(201).json({ isVitoshiFound, finalTime: playTime });
@@ -134,7 +139,8 @@ export async function getUserScore(
     }
     const { guesses, play_time } = userScore;
     res.status(200).json({ guesses, playTime: play_time });
-  } catch {
+  } catch (e) {
+    console.error("getUserScore:", e);
     res.status(500).json({ message: "error getting wheres vitoshi userScore" });
   }
 }

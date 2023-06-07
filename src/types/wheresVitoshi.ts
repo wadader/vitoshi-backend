@@ -18,8 +18,8 @@ export interface WheresVitoshiRecord {
 
 export interface WheresVitoshiGuessReq {
   guess: wheresVitoshiGuessPointsI;
-  user: User;
   gameId: number;
+  userAddress: string;
 }
 
 interface wheresVitoshiGuessPointsI {
@@ -31,11 +31,6 @@ interface wheresVitoshiGuessPointsI {
   Wratio: number;
 }
 
-export interface User {
-  userAddress: string;
-  contestant: number;
-}
-
 export function isWheresVitoshiGuessReq(
   obj: any
 ): obj is WheresVitoshiGuessReq {
@@ -43,8 +38,8 @@ export function isWheresVitoshiGuessReq(
     typeof obj === "object" &&
     obj.guess !== undefined &&
     isWheresVitoshiGuessPointsI(obj.guess) &&
-    obj.user !== undefined &&
-    isUserI(obj.user) &&
+    obj.userAddress &&
+    typeof obj.userAddress === "string" &&
     obj.gameId !== undefined &&
     typeof obj.gameId === "number"
   );
@@ -67,15 +62,5 @@ function isWheresVitoshiGuessPointsI(
     typeof obj.Hratio === "number" &&
     obj.Wratio !== undefined &&
     typeof obj.Wratio === "number"
-  );
-}
-
-function isUserI(obj: any): obj is User {
-  return (
-    typeof obj === "object" &&
-    obj.userAddress !== undefined &&
-    typeof obj.userAddress === "string" &&
-    obj.contestant !== undefined &&
-    typeof obj.contestant === "number"
   );
 }
