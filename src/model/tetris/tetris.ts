@@ -12,7 +12,6 @@ import {
   Actions,
 } from "../../types/tetris";
 import { encryptor } from "../../utils/Encryption";
-import { tetris } from "../../controllers/games/tetris/tetris";
 
 export class Tetris { 
   protected readonly GRID_HEIGHT: number;

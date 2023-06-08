@@ -17,6 +17,7 @@ import { tetrisRouter } from "./routes/tetris_route";
 
 import { createServer } from "http";
 import { Io } from "./controllers/games/tetris/socket/socket";
+import { minesweeperRouter } from "./routes/minesweeper_route";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -46,6 +47,7 @@ app.use("/api/tetris", tetrisRouter);
 app.use("/api/slider", sliderRouter);
 app.use("/api/skippingStones", skippingStonesRouter);
 app.use("/api/wheresVitoshi", wheresVitoshiRouter);
+app.use("/api/minesweeper", minesweeperRouter);
 app.use("/api/nft", nftRouter);
 app.use("/api/auth", authRouter);
 
