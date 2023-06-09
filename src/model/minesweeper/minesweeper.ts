@@ -1,3 +1,4 @@
+import { env_Vars } from "../../config/config";
 import { connection } from "../../database/database";
 import {
   Board,
@@ -13,6 +14,14 @@ export class Minesweeper {
   protected readonly ROWS = 16; // Number of rows
   protected readonly COLUMNS = 16; // Number of columns
   protected readonly NUMBER_OF_MINES = 3; // Number of mines
+
+  protected readonly MINESWEEPER_GAME_TIME_SECONDS =
+    env_Vars.Game.MINESWEEPER_GAMETIME_SECONDS;
+
+  protected readonly minesweeperTotalGameTimerMap = new Map<
+    string,
+    NodeJS.Timeout
+  >();
 
   protected neighbors = [
     { dx: 0, dy: -1 }, // N
@@ -178,6 +187,8 @@ export class Minesweeper {
         JSON.stringify(playerBoard),
       ];
 
+      this.setUserTimeOutTimers(address, contestant);
+
       return new Promise<void>((resolve, reject) => {
         connection.query(insertQuery, insertValues, (error) => {
           if (error) {
@@ -271,6 +282,7 @@ export class Minesweeper {
         const winQuery = `UPDATE minesweeper SET score = ?, is_minesweeper_running = false, play_time = ? WHERE user_address = ? AND contestant = ?`;
         const winValues = [score, play_time, userAddress, contestant];
         await this.queryDatabase(winQuery, winValues);
+        this.clearTimers(userAddress, contestant);
         return { playerBoard, win: true, score, play_time };
       }
 
@@ -289,7 +301,7 @@ export class Minesweeper {
 
   async clickZone(
     contestant: number,
-    address: string,
+    userAddress: string,
     coords: Coords
   ): Promise<
     | Board
@@ -300,7 +312,7 @@ export class Minesweeper {
     | "Already pressed"
   > {
     const selectQuery = `SELECT score,player_board,full_board,time_when_created FROM minesweeper WHERE user_address = ? AND contestant = ?`;
-    const selectValues = [address, contestant];
+    const selectValues = [userAddress, contestant];
     const fetchResult = await this.queryDatabase<ExtendedData>(
       selectQuery,
       selectValues
@@ -327,7 +339,7 @@ export class Minesweeper {
 
     // Update player_board in database after each click
     const updateQuery = `UPDATE minesweeper SET player_board = ? WHERE user_address = ? AND contestant = ?`;
-    const updateValues = [JSON.stringify(playerBoard), address, contestant];
+    const updateValues = [JSON.stringify(playerBoard), userAddress, contestant];
     await this.queryDatabase(updateQuery, updateValues);
 
     let remainingZones = 0;
@@ -358,8 +370,10 @@ export class Minesweeper {
       remainingZones === this.NUMBER_OF_MINES
     ) {
       const winQuery = `UPDATE minesweeper SET score = ?, play_time = ?, is_minesweeper_running = false WHERE user_address = ? AND contestant = ?`;
-      const winValues = [score, play_time, address, contestant];
+      const winValues = [score, play_time, userAddress, contestant];
       await this.queryDatabase(winQuery, winValues);
+
+      this.clearTimers(userAddress, contestant);
 
       return { playerBoard, win: true, score, play_time }; // return score with win state
     } else if (fullBoard[y][x] === 9) {
@@ -374,9 +388,11 @@ export class Minesweeper {
       }
 
       const loseQuery = `UPDATE minesweeper SET score = ?, play_time = ?, is_minesweeper_running = false WHERE user_address = ? AND contestant = ?`;
-      const loseValues = [score, play_time, address, contestant];
+      const loseValues = [score, play_time, userAddress, contestant];
       await this.queryDatabase(loseQuery, loseValues);
       playerBoard[y][x] = 10; // zone = ten means player clicked on bomb
+
+      this.clearTimers(userAddress, contestant);
 
       return { playerBoard, lose: true, score, play_time }; // return score with loss state
     }
@@ -532,7 +548,23 @@ export class Minesweeper {
     }
   }
 
-  abandon = async (_userAddress: string, _contestant: number) => {
+  abandonIfRunning = async (
+    _userAddress: string,
+    _contestant: number
+  ): Promise<"not running" | { abandoned: true }> => {
+    const isGameRunning = await this.isGameRunning(_contestant, _userAddress);
+
+    if (!isGameRunning) return "not running";
+
+    await this.abandon(_userAddress, _contestant);
+
+    return { abandoned: true };
+  };
+
+  protected abandon = async (
+    _userAddress: string,
+    _contestant: number
+  ): Promise<true> => {
     try {
       const abandonGamePromise = new Promise<void>(function (resolve, reject) {
         const abandoneGameQuery = `
@@ -555,10 +587,11 @@ export class Minesweeper {
       });
 
       await abandonGamePromise;
+      this.clearTimers(_userAddress, _contestant);
       return true;
     } catch (e) {
       console.error("error abandoning game:", e);
-      throw "e";
+      throw e;
     }
   };
 
@@ -575,4 +608,39 @@ export class Minesweeper {
       return false; // default to false if no game was found
     }
   }
+
+  protected getUserTimers = (_userAddress: string, _contestant: number) => {
+    const userClickIdentifier = `${_userAddress}-${_contestant}`;
+
+    const minesweeperTimer =
+      this.minesweeperTotalGameTimerMap.get(userClickIdentifier);
+
+    return minesweeperTimer;
+  };
+
+  protected setUserTimeOutTimers = async (
+    _userAddress: string,
+    _contestant: number
+  ) => {
+    const totalTetrisTimer = setTimeout(() => {
+      this.abandon(_userAddress, _contestant);
+    }, this.MINESWEEPER_GAME_TIME_SECONDS);
+
+    const userClickIdentifier = `${_userAddress}-${_contestant}`;
+
+    this.minesweeperTotalGameTimerMap.set(
+      userClickIdentifier,
+      totalTetrisTimer
+    );
+  };
+
+  protected clearTimers = (_userAddress: string, _contestant: number) => {
+    const userClickIdentifier = `${_userAddress}-${_contestant}`;
+
+    const minesweeperTimer = this.getUserTimers(_userAddress, _contestant);
+
+    clearTimeout(minesweeperTimer);
+
+    this.minesweeperTotalGameTimerMap.delete(userClickIdentifier);
+  };
 }

@@ -7,6 +7,7 @@ export interface GameEnv {
   SLIDER_GAMETIME_SECONDS: number;
   TETRIS_GAMETIME_SECONDS: number;
   PAIRS_GAMETIME_SECONDS: number;
+  MINESWEEPER_GAMETIME_SECONDS: number;
 }
 
 export interface DbEnv {
@@ -44,6 +45,7 @@ interface GameProcessEnvArg {
   TETRIS_GAMETIME_SECONDS: string | undefined;
   SLIDER_GAMETIME_SECONDS: string | undefined;
   PAIRS_GAMETIME_SECONDS: string | undefined;
+  MINESWEEPER_GAMETIME_SECONDS: string | undefined;
 }
 
 interface DbProcessEnvArg {
