@@ -7,6 +7,7 @@ import {
   isCoords,
   isFlagZoneArgs,
 } from "../../../types/minesweeper";
+import { env_Vars } from "../../../config/config";
 
 export const minesweeper = new Minesweeper();
 
@@ -85,13 +86,11 @@ export const startGame = async (req: Request, res: Response) => {
     const minesweeperScore = await minesweeper.getScoreForContestant(
       contestant
     );
-    if (minesweeperScore !== undefined) {
-      res.status(400).json({
+    if (minesweeperScore !== undefined)
+      return res.status(400).json({
         status: false,
         message: "contestant already played minesweeper",
       });
-      return;
-    }
 
     await minesweeper.startGame(contestant, userAddress);
 
@@ -252,29 +251,21 @@ export const abandon = async (req: Request, res: Response) => {
       return res.status(400).json({ message: "game or user details missing" });
     }
 
-    const isGameRunning = await minesweeper.isGameRunning(
-      contestant,
-      userAddress
-    );
-
-    if (!isGameRunning)
-      return res.status(400).json({ message: "game is not running" });
-
-    const isAbandonSuccessful = await minesweeper.abandon(
+    const isAbandonSuccessful = await minesweeper.abandonIfRunning(
       userAddress,
       contestant
     );
 
-    if (isAbandonSuccessful)
+    if (isAbandonSuccessful === "not running")
+      return res
+        .status(400)
+        .json({ status: false, message: "game not running" });
+
+    if (isAbandonSuccessful.abandoned)
       return res.status(200).json({
         status: true,
         message: "minesweeper abandoned",
       });
-
-    return res.status(200).json({
-      status: false,
-      message: "minesweeper abandon failed",
-    });
   } catch (e) {
     console.error("Error starting game:", e);
     res.status(500).json({

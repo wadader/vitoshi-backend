@@ -30,7 +30,7 @@ export const handleStartPairs = async (
         .status(400)
         .json({ status: false, message: "contestant already played pairs" });
 
-      setUserTimeOutTimers(PAIRS_GAME_TIME_SECONDS, userAddress, contestant);
+      setUserTimeOutTimers(userAddress, contestant);
 
       return;
     }
@@ -342,11 +342,10 @@ export const getAllCompletedGames = (req: Request, res: Response) => {
 };
 
 const setUserTimeOutTimers = async (
-  gameTotalTimeInSeconds: number,
   _userAddress: string,
   _contestant: number
 ) => {
-  const gameTotalTime = gameTotalTimeInSeconds * 1000;
+  const gameTotalTime = PAIRS_GAME_TIME_SECONDS * 1000;
 
   const totalTetrisTimer = setTimeout(() => {
     abandonPairsGame(_userAddress, _contestant);
