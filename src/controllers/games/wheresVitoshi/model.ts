@@ -122,8 +122,8 @@ class wheresVitoshiClass {
     return getCompletedGamesPromise;
   }
 
-  async abandonGame(userAddress: string, contestant: number): Promise<void> {
-    const isGameRunning = this.getIsGameRunning(userAddress, contestant);
+  async abandonGame(userAddress: string, gameId: number): Promise<void> {
+    const isGameRunning = this.getIsGameRunning(userAddress, gameId);
     if (!isGameRunning) return;
 
     const updateQuery = `
@@ -132,13 +132,13 @@ class wheresVitoshiClass {
     SET
       is_wheres_vitoshi_running = false, guesses = 999
     WHERE
-      contestant = ? AND
+    wheres_vitoshi_game_id = ? AND
       user_address = ?`;
 
     await new Promise<void>((resolve, reject) => {
       connection.query(
         updateQuery,
-        [contestant, userAddress],
+        [gameId, userAddress],
         (error, _results, _fields) => {
           if (error) {
             reject(error);
@@ -149,6 +149,28 @@ class wheresVitoshiClass {
       );
     });
   }
+
+  async getGameId(
+    userAddress: string,
+    contestant: number
+  ): Promise<number | undefined> {
+    return new Promise<number | undefined>((resolve, reject) => {
+      connection.query(
+        "SELECT wheres_vitoshi_game_id FROM wheres_vitoshi WHERE user_address = ? AND contestant = ?",
+        [userAddress, contestant],
+        (error, results) => {
+          if (error) {
+            reject(error);
+          } else if (results.length === 0) {
+            resolve(undefined);
+          } else {
+            resolve(results[0].wheres_vitoshi_game_id);
+          }
+        }
+      );
+    });
+  }
+
   protected async getIsGameRunning(userAddress: string, gameId: number) {
     const getIsGameRunningPromise = new Promise<boolean>(function (
       resolve,
