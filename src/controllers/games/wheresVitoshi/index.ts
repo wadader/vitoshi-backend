@@ -153,9 +153,11 @@ export async function abandonGame(
   try {
     const contestant: number = Number(req.body.contestant);
     const userAddress: string = req.body.userAddress;
-    const gameId: number = Number(req.body.gameId);
 
-    await wheresVitoshi.abandonGame(userAddress, contestant);
+    const gameId = await wheresVitoshi.getGameId(userAddress, contestant);
+    if (!gameId) return res.status(400).json({ message: "game not found" });
+
+    await wheresVitoshi.abandonGame(userAddress, gameId);
     res.status(200);
   } catch {
     res.status(500).json({ message: "error abandoning where's vit game" });
