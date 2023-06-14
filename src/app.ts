@@ -46,7 +46,7 @@ app.use(express.json());
 // };
 
 export const corsOptions: cors.CorsOptions = {
-  origin: "https://wordle-frontend.pages.dev/",
+  origin: "https://wordle-frontend.pages.dev",
   credentials: true,
 };
 
