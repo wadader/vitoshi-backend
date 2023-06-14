@@ -40,8 +40,13 @@ app.use(express.json());
 //   credentials: true,
 // };
 
+// export const corsOptions: cors.CorsOptions = {
+//   origin: "https://localhost:5173",
+//   credentials: true,
+// };
+
 export const corsOptions: cors.CorsOptions = {
-  origin: "https://localhost:5173",
+  origin: "https://wordle-frontend.pages.dev/",
   credentials: true,
 };
 
