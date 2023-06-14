@@ -140,7 +140,13 @@ export async function getScoreData(
   next: NextFunction
 ) {
   try {
-    const contestant: number = Number(req.params.contestant);
+    const contestant = Number(req.query.contestant);
+
+    if (contestant === undefined || contestant === null) {
+      res.status(400).json({ message: "contestant malformed" });
+      return;
+    }
+
     let record = await wordle.getScoreByContestant(contestant);
     // console.log(record);
     res.status(200).json({
