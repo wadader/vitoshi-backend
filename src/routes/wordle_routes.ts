@@ -1,16 +1,18 @@
 import express from "express";
 import {
   startWordle,
-  attempWord,
+  attemptWord,
   abandonGame,
-  getScoreData,
+  getScore,
 } from "../controllers/games/wordle";
+import { verifyUser } from "../middleware/authentication/verifyUser";
+import { verifyNftOwnership } from "../middleware/nft/verifyNftOwnership";
 
 const wordleRouter = express.Router();
 
-wordleRouter.post("/create", startWordle);
-wordleRouter.post("/attempt", attempWord);
-wordleRouter.put("/abandon", abandonGame);
-wordleRouter.get("/score", getScoreData);
+wordleRouter.post("/create", verifyUser, verifyNftOwnership, startWordle);
+wordleRouter.post("/attempt", verifyUser, attemptWord);
+wordleRouter.put("/abandon", verifyUser, abandonGame);
+wordleRouter.get("/score", getScore);
 
 export { wordleRouter };

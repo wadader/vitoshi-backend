@@ -6,6 +6,7 @@ import {
   determineIfWordTypeCorrect as isWordType,
   words_list,
 } from "./utils";
+import { NoGameForContestant } from "../../../types/error";
 
 export async function startWordle(
   req: Request,
@@ -17,10 +18,9 @@ export async function startWordle(
     const userAddress: string = req.body.userAddress;
     const word: string =
       words_list[Math.floor(Math.random() * words_list.length)];
-    await wordle.createTable();
-    // console.log(contestant, "dsd");
+
     let result = await wordle.getGamesByContestant(contestant);
-    // console.log(result)
+
     if (result == undefined) {
       if (typeof word == "string") {
         const { createdWordleId } = await wordle.createWordleAndGetWordleId(
@@ -57,48 +57,51 @@ export async function startWordle(
   }
 }
 
-export async function attempWord(
+export async function attemptWord(
   req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const user_word: Word[] = req.body.user_word;
-    const word: string = req.body.word;
-    const wordleId: number = req.body.wordleId;
-    // console.log(user_word, wordleId, word);
-    if (!determineIfGuessIsValid(word)) {
-      res.send({ status: false, message: "Word Not In The List" });
-    } else {
-      if (isWordType(user_word)) {
-        const attemptRes = await wordle.checkIfUserWon(user_word, wordleId);
-        if (!attemptRes.game_over) {
-          // console.log(attemptRes, "dasd");
-          let updateWordleRecord = await wordle.updateWordleRecord(
-            wordleId,
-            attemptRes.user_won
-          );
-          if (updateWordleRecord.status) {
-            res.status(200).send({
-              ...attemptRes,
-              game_over: false,
-            });
-          } else {
-            res.status(401).json({
-              status: false,
-              message: "Could Not Update Wordle Record",
-              game_over: false,
-            });
-          }
-        } else {
-          res.status(200).send({ status: true, game_over: true });
-        }
-      } else {
-        res
-          .status(401)
-          .json({ status: false, message: "Word in Incorrect Form" });
-      }
-    }
+    const user_word = req.body.user_word;
+    const word = req.body.word;
+    const wordleId = req.body.wordleId;
+    const userAddress = req.body.userAddress;
+
+    if (!user_word || !word || !wordleId || !Array.isArray(user_word))
+      return res
+        .status(400)
+        .json({ message: "attempt body missing required elements" });
+
+    if (!determineIfGuessIsValid(word))
+      return res.send({ status: false, message: "Word Not In The List" });
+
+    if (!isWordType(user_word))
+      return res
+        .status(401)
+        .json({ status: false, message: "Word in Incorrect Form" });
+
+    const attemptRes = await wordle.checkIfUserWon(
+      user_word,
+      wordleId,
+      userAddress
+    );
+    if (attemptRes?.game_over)
+      return res.status(200).send({ status: true, game_over: true });
+
+    let update = await wordle.updateWordleRecord(wordleId, userAddress, false);
+
+    if (update.updateSuccessful)
+      return res.status(200).send({
+        game_over: false,
+        ...attemptRes,
+      });
+
+    return res.status(401).json({
+      status: false,
+      message: "Could Not Update Wordle Record",
+      game_over: false,
+    });
   } catch (e) {
     console.error(e, "Wordle-guess error");
     res.status(500).json({ status: false, message: "Could Not Continue" });
@@ -126,15 +129,19 @@ export async function abandonGame(
   try {
     console.log("abandon game called", req.body.wordle_id);
     const wordle_id: number = Number(req.body.wordle_id);
-    let result = await wordle.abandonWordle(wordle_id);
-    // console.log(result, "dasd");
+    const userAddress = req.body.userAddress;
+
+    if (!wordle_id || userAddress)
+      return res.status(400).json({ message: "some details missing" });
+    let result = await wordle.abandonWordle(wordle_id, userAddress);
+
     res.status(200).json({ ...result });
   } catch {
     res.status(500).json({ message: "error abandoning wordle game" });
   }
 }
 
-export async function getScoreData(
+export async function getScore(
   req: Request,
   res: Response,
   next: NextFunction
@@ -147,14 +154,20 @@ export async function getScoreData(
       return;
     }
 
-    let record = await wordle.getScoreByContestant(contestant);
-    // console.log(record);
-    res.status(200).json({
-      score: {
-        ...record,
-      },
-    });
-  } catch {
-    res.status(500).json({ message: "error abandoning wordle game" });
+    let contestantScore = await wordle.getScoreByContestant(contestant);
+
+    if (!contestantScore) {
+      const noGameFoundForContestant: NoGameForContestant = {
+        message: "no game found for contestant",
+        game: "wordle",
+      };
+      return res.status(404).json({ ...noGameFoundForContestant });
+    }
+
+    const { attempts, play_time } = contestantScore;
+    res.status(200).json({ guesses: attempts, playTime: play_time });
+  } catch (e) {
+    console.error("wordle-getScore:", e);
+    res.status(500).json({ message: "wordle-getScore error" });
   }
 }

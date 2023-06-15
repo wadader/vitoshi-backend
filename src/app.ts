@@ -35,20 +35,20 @@ app.get("/", (req: Request, res: Response) => {
 
 app.use(express.json());
 
-// export const corsOptions: cors.CorsOptions = {
-//   origin: "https://vitoshisgames.co.uk",
-//   credentials: true,
-// };
+export const corsOptions: cors.CorsOptions = {
+  origin: "https://vitoshisgames.co.uk",
+  credentials: true,
+};
 
 // export const corsOptions: cors.CorsOptions = {
 //   origin: "https://localhost:5173",
 //   credentials: true,
 // };
 
-export const corsOptions: cors.CorsOptions = {
-  origin: "https://wordle-frontend.pages.dev",
-  credentials: true,
-};
+// export const corsOptions: cors.CorsOptions = {
+//   origin: "https://wordle-frontend.pages.dev",
+//   credentials: true,
+// };
 
 app.use(cors(corsOptions));
 

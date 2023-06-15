@@ -10,5 +10,6 @@ export interface NoGameForContestant {
     | "minesweeper"
     | "skippingStones"
     | "tetris"
-    | "wheresVitoshi";
+    | "wheresVitoshi"
+    | "wordle";
 }
