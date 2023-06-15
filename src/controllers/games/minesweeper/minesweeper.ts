@@ -2,12 +2,10 @@ import { NextFunction, Request, Response } from "express";
 import { Minesweeper } from "../../../model/minesweeper/minesweeper";
 import { NoGameForContestant } from "../../../types/error";
 import {
-  Board,
   CompletedMinesweeperRecord,
   isCoords,
   isFlagZoneArgs,
 } from "../../../types/minesweeper";
-import { env_Vars } from "../../../config/config";
 
 export const minesweeper = new Minesweeper();
 
@@ -46,8 +44,6 @@ export const getAllScores = async (
   next: NextFunction
 ) => {
   try {
-    await minesweeper.createTable();
-
     // Get the userAddress from the query parameters
     const userAddress = req.query.userAddress as string;
 
