@@ -7,8 +7,82 @@ import {
 import { Img } from "./Image";
 
 class wheresVitoshiClass {
-  async createTable() {
-    await this.getCreateTablePromise();
+  constructor() {
+    const createWheresVitoshiTablePromise = new Promise<void>(function (
+      resolve,
+      reject
+    ) {
+      const createWheresVitoshiTableQuery = `CREATE TABLE IF NOT EXISTS wheres_vitoshi (
+              wheres_vitoshi_game_id INT AUTO_INCREMENT PRIMARY KEY, 
+              user_address VARCHAR(255) NOT NULL, 
+              contestant INT NOT NULL,
+              img_num INT NOT NULL,
+              is_wheres_vitoshi_running BOOLEAN NOT NULL, 
+              guesses INT NOT NULL,
+              start_time BIGINT NOT NULL,
+              end_time BIGINT,
+              play_time BIGINT
+            )`;
+
+      connection.query(
+        createWheresVitoshiTableQuery,
+        async function (err, result) {
+          if (err) {
+            console.error(err, "error creating wheres_vitoshi table");
+            reject(err);
+          } else if (result) {
+            resolve();
+          }
+        }
+      );
+    });
+
+    const createWheresVitoshiGuessesTablePromise = new Promise<void>(function (
+      resolve,
+      reject
+    ) {
+      const createWheresVitoshiGuessesTableQuery = `
+        CREATE TABLE IF NOT EXISTS 
+          wheres_vitoshi_guesses (
+        wheres_vitoshi_guess_id
+          INT AUTO_INCREMENT PRIMARY KEY,
+          placed_x INT NOT NULL,
+                    placed_y INT NOT NULL,
+                    dist INT NOT NULL,
+                    wheres_vitoshi_game_id INT NOT NULL,
+                    FOREIGN KEY (wheres_vitoshi_game_id) REFERENCES wheres_vitoshi (wheres_vitoshi_game_id)
+                    )`;
+      connection.query(
+        createWheresVitoshiGuessesTableQuery,
+        function (err, result) {
+          if (err) {
+            console.error(err, "error creating wheres_vitoshi_table table");
+            reject(err);
+          }
+          if (result) {
+            resolve();
+          }
+        }
+      );
+    });
+
+    createWheresVitoshiTablePromise
+      .then(() => {
+        createWheresVitoshiGuessesTablePromise
+          .then(() => {
+            console.log(
+              "created wheresVitoshi tables and class. This message should only appear once"
+            );
+          })
+          .catch((err) => {
+            console.error("error creating wheresVitoshi table/class:-2", err);
+            throw err;
+          });
+      })
+      .catch((err) => {
+        console.error("error creating wheresVitoshi table/class:-1", err);
+        throw err;
+      });
   }
 
   createGameAndGetGameId(
@@ -65,8 +139,6 @@ class wheresVitoshiClass {
   }
 
   async getAllCompletedGames() {
-    await this.getCreateTablePromise();
-
     const getAllCompletedGamesPromise = new Promise<
       CompletedWheresVitoshiRecord[]
     >(function (resolve, reject) {
@@ -198,74 +270,7 @@ class wheresVitoshiClass {
     return getIsGameRunningPromise;
   }
 
-  protected getCreateTablePromise = async function () {
-    let createWheresVitoshiTablePromise = new Promise<void>(function (
-      resolve,
-      reject
-    ) {
-      const createWheresVitoshiTableQuery = `CREATE TABLE IF NOT EXISTS wheres_vitoshi (
-              wheres_vitoshi_game_id INT AUTO_INCREMENT PRIMARY KEY, 
-              user_address VARCHAR(255) NOT NULL, 
-              contestant INT NOT NULL,
-              img_num INT NOT NULL,
-              is_wheres_vitoshi_running BOOLEAN NOT NULL, 
-              guesses INT NOT NULL,
-              start_time BIGINT NOT NULL,
-              end_time BIGINT,
-              play_time BIGINT
-            )`;
-
-      connection.query(
-        createWheresVitoshiTableQuery,
-        async function (err, result) {
-          if (err) {
-            console.error(err, "error creating wheres_vitoshi table");
-            reject(err);
-          } else if (result) {
-            await getCreateWheresVitoshiGuessesPromise();
-            resolve();
-          }
-        }
-      );
-    });
-    return createWheresVitoshiTablePromise;
-
-    function getCreateWheresVitoshiGuessesPromise() {
-      let createWheresVitoshiGuessesTablePromise = new Promise<void>(function (
-        resolve,
-        reject
-      ) {
-        const createWheresVitoshiGuessesTableQuery = `
-        CREATE TABLE IF NOT EXISTS 
-          wheres_vitoshi_guesses (
-        wheres_vitoshi_guess_id
-          INT AUTO_INCREMENT PRIMARY KEY,
-          placed_x INT NOT NULL,
-                    placed_y INT NOT NULL,
-                    dist INT NOT NULL,
-                    wheres_vitoshi_game_id INT NOT NULL,
-                    FOREIGN KEY (wheres_vitoshi_game_id) REFERENCES wheres_vitoshi (wheres_vitoshi_game_id)
-                    )`;
-        connection.query(
-          createWheresVitoshiGuessesTableQuery,
-          function (err, result) {
-            if (err) {
-              console.error(err, "error creating wheres_vitoshi_table table");
-              reject(err);
-            }
-            if (result) {
-              resolve();
-            }
-          }
-        );
-      });
-      return createWheresVitoshiGuessesTablePromise;
-    }
-  };
-
   getGamesByContestant = async (_contestant: number) => {
-    await this.getCreateTablePromise();
-
     const getGamesByUserPromise = new Promise<
       [{ guesses: number; play_time: number | null }] | []
     >(function (resolve, reject) {

@@ -18,7 +18,6 @@ export async function startWheresVitoshi(
     if (!contestant || !userAddress) {
       return res.status(400).json({ message: "user details missing" });
     }
-    await wheresVitoshi.createTable();
 
     const gameAlreadyPlayedByContestant =
       await wheresVitoshi.getGamesByContestant(contestant);
@@ -81,7 +80,6 @@ export async function getAllCompletedGames(
   next: NextFunction
 ) {
   try {
-    await wheresVitoshi.createTable();
     // Get the userAddress from the query parameters
     const userAddress = req.query.userAddress as string;
 

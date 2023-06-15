@@ -13,7 +13,7 @@ import {
 } from "../../types/tetris";
 import { encryptor } from "../../utils/Encryption";
 
-export class Tetris { 
+export class Tetris {
   protected readonly GRID_HEIGHT: number;
   protected readonly GRID_WIDTH: number;
   protected readonly gameIdtoActivePiece: Map<number, ActiveTetriminoState> =
@@ -23,16 +23,73 @@ export class Tetris {
   readonly gameIdToActions = new Map<number, Actions[]>();
 
   constructor(height: number, width: number) {
-    console.log("creating tetris model: this message should only appear once");
     this.GRID_HEIGHT = Math.floor(height);
     this.GRID_WIDTH = Math.floor(width);
+
+    function createTablesIfNotExists() {
+      const createTetrisGameTable = new Promise<void>((resolve, reject) => {
+        const createTetrisGameTableQuery = `CREATE TABLE IF NOT EXISTS tetris_game (
+                game_id INT PRIMARY KEY AUTO_INCREMENT,
+                user_address VARCHAR(255) NOT NULL,
+                contestant INT NOT NULL,
+                start_time BIGINT NOT NULL,
+                end_time BIGINT,
+                play_time BIGINT,
+                total_score INT NOT NULL DEFAULT 0,
+                is_tetris_running BOOLEAN NOT NULL DEFAULT TRUE,
+                level INT,
+                times_scored INT,
+                game_identifier VARBINARY(200),
+                CONSTRAINT uc_contestant UNIQUE (contestant),
+                CONSTRAINT uc_game_identifier UNIQUE (game_identifier)
+              )`;
+
+        connection.query(createTetrisGameTableQuery, (error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+
+          resolve();
+        });
+      });
+
+      const createScoresTable = new Promise<void>((resolve, reject) => {
+        const createScoresTableQuery = `CREATE TABLE IF NOT EXISTS tetris_scores (
+                score_id INT PRIMARY KEY AUTO_INCREMENT,
+                game_id INT,
+                score INT NOT NULL,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (game_id) REFERENCES tetris_game(game_id)
+              )`;
+
+        connection.query(createScoresTableQuery, (error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      });
+
+      Promise.all([createTetrisGameTable, createScoresTable])
+        .then(() => {
+          console.log(
+            "created tetris model and table: this message should only appear once"
+          );
+        })
+        .catch((error) => {
+          console.error("Error creating tables:", error);
+          throw error;
+        });
+    }
   }
 
   startAndGetId = async (
     userAddress: string,
     contestant: number
   ): Promise<Created> => {
-    await this.createTablesIfNotExists();
+
 
     const gameIdentifierString = `${userAddress}_${contestant}`;
     const game_identifier = encryptor.encrypt(
@@ -66,7 +123,7 @@ export class Tetris {
 
   async getScoreForContestant(contestant: number): Promise<Score | undefined> {
     try {
-      await this.createTablesIfNotExists();
+
 
       return new Promise<Score | undefined>((resolve, reject) => {
         const getScoreQuery = `SELECT total_score, play_time FROM tetris_game WHERE contestant = ?`;
@@ -477,57 +534,4 @@ export class Tetris {
 
     return matrix;
   };
-
-  protected async createTablesIfNotExists(): Promise<void> {
-    try {
-      const createTetrisGameTable = new Promise<void>((resolve, reject) => {
-        const createTetrisGameTableQuery = `CREATE TABLE IF NOT EXISTS tetris_game (
-              game_id INT PRIMARY KEY AUTO_INCREMENT,
-              user_address VARCHAR(255) NOT NULL,
-              contestant INT NOT NULL,
-              start_time BIGINT NOT NULL,
-              end_time BIGINT,
-              play_time BIGINT,
-              total_score INT NOT NULL DEFAULT 0,
-              is_tetris_running BOOLEAN NOT NULL DEFAULT TRUE,
-              level INT,
-              times_scored INT,
-              game_identifier VARBINARY(200),
-              CONSTRAINT uc_contestant UNIQUE (contestant),
-              CONSTRAINT uc_game_identifier UNIQUE (game_identifier)
-            )`;
-
-        connection.query(createTetrisGameTableQuery, (error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-
-          resolve();
-        });
-      });
-
-      const createScoresTable = new Promise<void>((resolve, reject) => {
-        const createScoresTableQuery = `CREATE TABLE IF NOT EXISTS tetris_scores (
-              score_id INT PRIMARY KEY AUTO_INCREMENT,
-              game_id INT,
-              score INT NOT NULL,
-              timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-              FOREIGN KEY (game_id) REFERENCES tetris_game(game_id)
-            )`;
-
-        connection.query(createScoresTableQuery, (error) => {
-          if (error) {
-            reject(error);
-            return;
-          }
-          resolve();
-        });
-      });
-
-      await Promise.all([createTetrisGameTable, createScoresTable]);
-    } catch (error) {
-      console.error("Error creating tables:", error);
-    }
-  }
 }

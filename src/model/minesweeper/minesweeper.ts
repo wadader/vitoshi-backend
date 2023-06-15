@@ -35,47 +35,48 @@ export class Minesweeper {
   ] as const;
 
   constructor() {
-    console.log(
-      "constructing minesweeper. This message should only appear once"
-    );
-  }
-  async createTable() {
-    try {
-      const sql = `
-            CREATE TABLE IF NOT EXISTS minesweeper (
-              id INT(11) PRIMARY KEY AUTO_INCREMENT,
-              is_minesweeper_running BOOLEAN NOT NULL DEFAULT TRUE,
-              user_address VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
-              contestant INT(11) NOT NULL,
-              score INT(11),
-              time_when_created BIGINT(20),
-              full_board VARCHAR(4000) COLLATE utf8mb4_general_ci NOT NULL,
-              player_board VARCHAR(4000) COLLATE utf8mb4_general_ci NOT NULL,
-              play_time BIGINT(20),
-              UNIQUE(contestant)
-            )
-          `;
+    const sql = `
+              CREATE TABLE IF NOT EXISTS minesweeper (
+                id INT(11) PRIMARY KEY AUTO_INCREMENT,
+                is_minesweeper_running BOOLEAN NOT NULL DEFAULT TRUE,
+                user_address VARCHAR(255) COLLATE utf8mb4_general_ci NOT NULL,
+                contestant INT(11) NOT NULL,
+                score INT(11),
+                time_when_created BIGINT(20),
+                full_board VARCHAR(4000) COLLATE utf8mb4_general_ci NOT NULL,
+                player_board VARCHAR(4000) COLLATE utf8mb4_general_ci NOT NULL,
+                play_time BIGINT(20),
+                UNIQUE(contestant)
+              )
+            `;
 
-      await new Promise<void>((resolve, reject) => {
+    const createMinesweeperTablePromise = new Promise<void>(
+      (resolve, reject) => {
         connection.query(sql, (err) => {
           if (err) {
-            console.error("Error creating minesweeper table:", err);
             reject(err);
             return;
           }
           resolve();
         });
+      }
+    );
+
+    createMinesweeperTablePromise
+      .then(() =>
+        console.log(
+          "constructed minesweeper. This message should only appear once"
+        )
+      )
+      .catch((err) => {
+        console.error("Error creating minesweeper table:", err);
+        throw err;
       });
-    } catch (error) {
-      console.error("Error creating minesweeper table:", error);
-      throw error;
-    }
   }
 
   async getScoreForContestant(contestant: number): Promise<Score | undefined> {
     try {
       // Ensure the tables exist
-      await this.createTable();
 
       return new Promise<Score | undefined>((resolve, reject) => {
         const query =
