@@ -150,7 +150,7 @@ class wheresVitoshiClass {
     WHERE
       play_time IS NOT NULL
     ORDER BY
-    play_time ASC, guesses ASC
+     play_time ASC, guesses ASC
       `;
 
       connection.query(getDidPass, function (err, result) {
@@ -174,8 +174,8 @@ class wheresVitoshiClass {
         WHERE
           play_time IS NOT NULL
           AND user_address = ?
-        ORDER BY
-          play_time ASC;
+          ORDER BY
+          play_time ASC, guesses ASC
       `;
 
       connection.query(

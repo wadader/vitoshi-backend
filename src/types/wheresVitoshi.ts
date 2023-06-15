@@ -1,7 +1,11 @@
-export interface CompletedWheresVitoshiRecord {
+export interface CompletedWheresVitoshiOrWordleRecord {
   user_address: string;
   contestant: number;
   play_time: bigint;
+}
+
+export interface CompletedWheresVitoshiRecord
+  extends CompletedWheresVitoshiOrWordleRecord {
   guesses: number;
 }
 

@@ -21,6 +21,8 @@ export class Env_Vars {
       throw "PAIRS_GAMETIME_SECONDS not defined in env";
     if (!envArgs.gameEnv.MINESWEEPER_GAMETIME_SECONDS)
       throw "MINESWEEPER_GAMETIME_SECONDS not defined in env";
+    if (!envArgs.gameEnv.WORDLE_GAMETIME_SECONDS)
+      throw "WORDLE_GAMETIME_SECONDS not defined in env";
     if (!envArgs.DbEnv.HOST) throw "DB_HOST not defined in env";
     if (!envArgs.DbEnv.USER) throw "DB_USER not defined in env";
     if (!envArgs.DbEnv.PASSWORD) throw "DB_PASSWORD not defined in env";
@@ -45,6 +47,7 @@ export class Env_Vars {
       MINESWEEPER_GAMETIME_SECONDS: Number(
         envArgs.gameEnv.MINESWEEPER_GAMETIME_SECONDS
       ),
+      WORDLE_GAMETIME_SECONDS: Number(envArgs.gameEnv.WORDLE_GAMETIME_SECONDS),
     };
     if (isNaN(this.Game.TETRIS_GAMETIME_SECONDS))
       throw "TETRIS_GAMETIME_SECONDS does not seem like a valid number";

@@ -1,5 +1,5 @@
 import { connection } from "../../database/database";
-import { Word, WordleRecord } from "../../types/wordle";
+import { CompletedWordleRecord, Word, WordleRecord } from "../../types/wordle";
 
 class wordleClass {
   constructor() {
@@ -81,10 +81,10 @@ class wordleClass {
     user_word: Word[],
     wordleId: number,
     user_address: string
-  ): Promise<GameStatus | null> {
+  ): Promise<GameStatus> {
     try {
-      const isWordleRunning = this.getIsWordleRunningByWordleId(wordleId);
-      if (!isWordleRunning) return { game_over: true };
+      const isWordleRunning = await this.getIsWordleRunnig(wordleId);
+      if (!isWordleRunning) return { game_already_over: true };
 
       const getWordFromWordIdQuery =
         "SELECT word FROM wordles WHERE wordle_id = ? AND user_address = ?";
@@ -150,7 +150,7 @@ class wordleClass {
                       createResultObj(user_word[index].value, true, true, true)
                     );
                     resolve({
-                      game_over: false,
+                      game_already_over: false,
                       user_won: correct,
                       responseArr: resArr,
                     });
@@ -161,7 +161,7 @@ class wordleClass {
                   }
                 }
                 resolve({
-                  game_over: false,
+                  game_already_over: false,
                   user_won: correct,
                   responseArr: resArr,
                 });
@@ -198,11 +198,13 @@ class wordleClass {
       WHERE
         wordle_id = ? AND user_address = ?`;
 
+      const shouldWorldeRun = !has_user_won;
+
       return new Promise<{ updateSuccessful: boolean }>((resolve, reject) => {
         connection.query(
           updateQuery,
           [
-            has_user_won,
+            shouldWorldeRun,
             has_user_won,
             end_time,
             play_time,
@@ -224,37 +226,69 @@ class wordleClass {
     }
   }
 
-  async getAllCompletedWordles() {
-    const getAllCompletedWordlesPromise = new Promise<
-      {
-        user_address: string;
-        play_time: bigint;
-        attempts: number;
-      }[]
-    >(function (resolve, reject) {
-      const getDidPass = `
+  async getAllCompletedGames() {
+    const getAllCompletedWordlesPromise = new Promise<CompletedWordleRecord[]>(
+      function (resolve, reject) {
+        const getDidPass = `
     SELECT
-      user_address,play_time, attempts
+      user_address, contestant, play_time, attempts
     FROM
       wordles
     WHERE
-      play_time IS NOT NULL
+      has_user_won = 1
     ORDER BY
-      play_time ASC;
+      play_time ASC, attempts ASC
       `;
 
-      connection.query(getDidPass, function (err, result) {
-        if (err) {
-          reject(err);
-        } else resolve(result);
-      });
-    });
+        connection.query(getDidPass, function (err, result) {
+          if (err) {
+            reject(err);
+          } else resolve(result);
+        });
+      }
+    );
     return getAllCompletedWordlesPromise;
   }
 
-  async abandonWordle(wordleId: number, userAddress: string): Promise<any> {
-    const isWordleRunning = this.getIsWordleRunningByWordleId(wordleId);
-    if (!isWordleRunning) return;
+  async getCompletedGamesByUserAddress(userAddress: string) {
+    const getCompletedGamesPromise = new Promise<CompletedWordleRecord[]>(
+      function (resolve, reject) {
+        const getCompletedGamesQuery = `
+        SELECT
+          user_address, contestant, play_time, attempts
+        FROM
+          wordles
+        WHERE
+          has_user_won = 1 AND user_address = ?
+        ORDER BY
+          play_time ASC, attempts ASC
+      `;
+
+        connection.query(
+          getCompletedGamesQuery,
+          [userAddress],
+          function (err, result) {
+            if (err) {
+              reject(err);
+            } else {
+              resolve(result);
+            }
+          }
+        );
+      }
+    );
+
+    return getCompletedGamesPromise;
+  }
+
+  async abandonWordle(
+    wordleId: number,
+    userAddress: string
+  ): Promise<{ abandonSuccess: boolean } | void> {
+    console.log("abandoning--gameId:", wordleId, "--userAddress:", userAddress);
+
+    const isWorldeRunning = await this.getIsWordleRunnig(wordleId);
+    if (!isWorldeRunning) return;
 
     const updateQuery = `
     UPDATE
@@ -262,7 +296,7 @@ class wordleClass {
     SET
       is_wordle_running = false, attempts = 1000
     WHERE
-    wordle_id = ? AND user_address= ?`;
+     wordle_id = ? AND user_address= ?`;
 
     return new Promise<any>((resolve, reject) => {
       connection.query(
@@ -270,9 +304,9 @@ class wordleClass {
         [wordleId, userAddress],
         (error, _results, _fields) => {
           if (error) {
-            reject({ status: false });
+            reject({ abandonSuccess: false });
           } else {
-            resolve({ status: true });
+            resolve({ abandonSuccess: true });
           }
         }
       );
@@ -307,39 +341,39 @@ class wordleClass {
   }
 
   getGamesByContestant = async function (_contestant: number) {
-    const getGamesByUserPromise = new Promise<[{ attempts: number }] | []>(
-      function (resolve, reject) {
-        const getWordleGamesQuery = `
+    const getGamesByUserPromise = new Promise<
+      [{ play_time: number; attempts: number }] | []
+    >(function (resolve, reject) {
+      const getWordleGamesQuery = `
     SELECT
-      attempts
+      play_time, attempts
     FROM
       wordles
     WHERE 
       contestant = ?
       `;
 
-        connection.query(
-          getWordleGamesQuery,
-          [_contestant],
-          function (err, result) {
-            if (err) {
-              err.message = "getGamesByUserPromise-error";
-              reject(err);
-            } else {
-              if (result) {
-                resolve(result);
-              }
+      connection.query(
+        getWordleGamesQuery,
+        [_contestant],
+        function (err, result) {
+          if (err) {
+            err.message = "getGamesByUserPromise-error";
+            reject(err);
+          } else {
+            if (result) {
+              resolve(result);
             }
           }
-        );
-      }
-    );
+        }
+      );
+    });
     const gamesByUser = await getGamesByUserPromise;
     if (gamesByUser.length) return gamesByUser[0];
     return;
   };
 
-  protected async getIsWordleRunningByWordleId(wordleId: number) {
+  protected async getIsWordleRunnig(wordleId: number) {
     const getIsWordleRunningPromise = new Promise<boolean>(function (
       resolve,
       reject
@@ -360,8 +394,8 @@ class wordleClass {
           if (err) {
             reject(err);
           } else {
-            console.log(result, wordleId, "res a wordleId nnop");
-            resolve(result[0].is_wordle_running);
+            if (result.length) resolve(result[0].is_wordle_running);
+            else reject("no game with that id found");
           }
         }
       );
@@ -387,69 +421,13 @@ class wordleClass {
     const start_time = await getStartTimePromise;
     return start_time;
   }
-
-  getScoreByContestant = async function (
-    _contestant: number
-  ): Promise<{ play_time: number; attempts: number } | undefined> {
-    const getScoreByContestantPromise = new Promise<
-      { play_time: number; attempts: number }[]
-    >(function (resolve, reject) {
-      const getWordleGamesQuery = `
-    SELECT
-      play_time, attempts
-    FROM
-      wordles
-    WHERE 
-      contestant = ? AND is_wordle_running = false AND has_user_won = true
-      `;
-
-      connection.query(
-        getWordleGamesQuery,
-        [_contestant],
-        function (err, result) {
-          if (err) {
-            err.message = "getGamesByUserPromise-error";
-            reject(err);
-          } else {
-            if (result) {
-              resolve(result);
-            }
-          }
-        }
-      );
-    });
-
-    const gamesByUser = await getScoreByContestantPromise;
-    if (gamesByUser.length) return gamesByUser[0];
-    return;
-  };
-
-  async endGame(wordleId: number): Promise<void> {
-    const updateQuery = `
-    UPDATE
-      wordles
-    SET
-      is_wordle_running = false, attempts = 1000
-    WHERE
-    wordle_id = ?`;
-
-    await new Promise<void>((resolve, reject) => {
-      connection.query(updateQuery, [wordleId], (error, _results, _fields) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve();
-        }
-      });
-    });
-  }
 }
 
 export const wordle = new wordleClass();
 
 // Define a new interface for return type
 interface GameStatus {
-  game_over: boolean;
+  game_already_over: boolean;
   user_won?: boolean;
   responseArr?: Word[];
 }

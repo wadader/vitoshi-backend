@@ -1,3 +1,5 @@
+import { CompletedWheresVitoshiOrWordleRecord } from "./wheresVitoshi";
+
 export interface WordleRecord {
   user_address: string;
   word: string;
@@ -15,4 +17,9 @@ export interface Word {
   checked: boolean;
   correct: boolean;
   is_in_word?: null | boolean;
+}
+
+export interface CompletedWordleRecord
+  extends CompletedWheresVitoshiOrWordleRecord {
+  attempts: number;
 }
