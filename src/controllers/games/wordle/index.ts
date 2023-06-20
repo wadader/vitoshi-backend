@@ -15,41 +15,63 @@ export async function startWordle(
   next: NextFunction
 ) {
   try {
-    const contestant: number = Number(req.body.contestant);
     const userAddress: string = req.body.userAddress;
     const word: string =
       words_list[Math.floor(Math.random() * words_list.length)];
 
-    let result = await wordle.getGamesByContestant(contestant);
+    const gamesInPast = await wordle.howManyGamesInThePast_X_Hours(
+      userAddress,
+      env_Vars.Game.WORLDE_TIME_PERIOD_IN_HOURS
+    );
+    if (gamesInPast > env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD)
+      return res
+        .status(400)
+        .json({ gamesInPast, message: "Attempts in time period exceeded" });
 
-    if (result == undefined) {
-      if (typeof word == "string") {
-        const { createdWordleId } = await wordle.createWordleAndGetWordleId(
-          userAddress,
-          String(word).toUpperCase(),
-          contestant
-        );
-        res.status(201).json({
-          status: true,
-          wordleGameId: createdWordleId,
-          time: Number(250) * 1000,
-        });
-        setTimeout(() => {
-          wordle.abandonWordle(createdWordleId, userAddress);
-        }, Number(env_Vars.Game.WORDLE_GAMETIME_SECONDS) * 1000);
-        return;
-      } else {
-        res
-          .status(201)
-          .json({ status: false, message: "Word Is Not A String" });
-        return;
-      }
+    if (typeof word == "string") {
+      const { createdWordleId } = await wordle.createWordleAndGetWordleId(
+        userAddress,
+        String(word).toUpperCase()
+      );
+      res.status(201).json({
+        status: true,
+        wordleGameId: createdWordleId,
+        time: Number(250) * 1000,
+      });
+      setTimeout(() => {
+        wordle.abandonWordle(createdWordleId, userAddress);
+      }, Number(env_Vars.Game.WORDLE_GAMETIME_SECONDS) * 1000);
+      return;
     } else {
-      res
-        .status(201)
-        .json({ status: false, message: "Contestant Has Already Played" });
+      res.status(201).json({ status: false, message: "Word Is Not A String" });
       return;
     }
+  } catch (e) {
+    console.error("error startWordle:", e);
+    res.status(500).json({ message: "error starting WordleGame" });
+  }
+}
+
+export async function getAttemptsInPastHours(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const userAddress = req.body.userAddress;
+
+    if (!userAddress) {
+      return res
+        .status(400)
+        .json({ message: "user address malformed or not provided" });
+    }
+
+    const gamesInPast = await wordle.howManyGamesInThePast_X_Hours(
+      String(userAddress),
+      env_Vars.Game.WORLDE_TIME_PERIOD_IN_HOURS
+    );
+
+    return res.status(200).json({ gamesInPast });
   } catch (e) {
     console.error("error startWordle:", e);
     res.status(500).json({ message: "error starting WordleGame" });
@@ -130,37 +152,6 @@ export async function abandonGame(
     res.status(200).json({ ...result });
   } catch {
     res.status(500).json({ message: "error abandoning wordle game" });
-  }
-}
-
-export async function getScore(
-  req: Request,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const contestant = Number(req.query.contestant);
-
-    if (contestant === undefined || contestant === null) {
-      res.status(400).json({ message: "contestant malformed" });
-      return;
-    }
-
-    let contestantScore = await wordle.getGamesByContestant(contestant);
-
-    if (!contestantScore) {
-      const noGameFoundForContestant: NoGameForContestant = {
-        message: "no game found for contestant",
-        game: "wordle",
-      };
-      return res.status(404).json({ ...noGameFoundForContestant });
-    }
-
-    const { attempts, play_time } = contestantScore;
-    res.status(200).json({ guesses: attempts, playTime: play_time });
-  } catch (e) {
-    console.error("wordle-getScore:", e);
-    res.status(500).json({ message: "wordle-getScore error" });
   }
 }
 

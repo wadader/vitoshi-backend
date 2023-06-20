@@ -9,6 +9,8 @@ export interface GameEnv {
   PAIRS_GAMETIME_SECONDS: number;
   MINESWEEPER_GAMETIME_SECONDS: number;
   WORDLE_GAMETIME_SECONDS: number;
+  WORDLE_ATTEMPTS_PER_TIME_PERIOD: number;
+  WORLDE_TIME_PERIOD_IN_HOURS: number;
 }
 
 export interface DbEnv {
@@ -48,6 +50,8 @@ interface GameProcessEnvArg {
   PAIRS_GAMETIME_SECONDS: string | undefined;
   MINESWEEPER_GAMETIME_SECONDS: string | undefined;
   WORDLE_GAMETIME_SECONDS: string | undefined;
+  WORDLE_ATTEMPTS_PER_TIME_PERIOD: string | undefined;
+  WORLDE_TIME_PERIOD_IN_HOURS: string | undefined;
 }
 
 interface DbProcessEnvArg {

@@ -48,6 +48,9 @@ export class Env_Vars {
         envArgs.gameEnv.MINESWEEPER_GAMETIME_SECONDS
       ),
       WORDLE_GAMETIME_SECONDS: Number(envArgs.gameEnv.WORDLE_GAMETIME_SECONDS),
+      WORDLE_ATTEMPTS_PER_TIME_PERIOD: Number(envArgs.gameEnv.WORDLE_ATTEMPTS_PER_TIME_PERIOD),
+      WORLDE_TIME_PERIOD_IN_HOURS: Number(envArgs.gameEnv.WORLDE_TIME_PERIOD_IN_HOURS),
+
     };
     if (isNaN(this.Game.TETRIS_GAMETIME_SECONDS))
       throw "TETRIS_GAMETIME_SECONDS does not seem like a valid number";

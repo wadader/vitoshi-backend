@@ -1,9 +1,6 @@
-import { CompletedWheresVitoshiOrWordleRecord } from "./wheresVitoshi";
-
 export interface WordleRecord {
   user_address: string;
   word: string;
-  contestant: number;
   is_wordle_running: boolean;
   attempts: number;
   start_time: number;
@@ -19,7 +16,8 @@ export interface Word {
   is_in_word?: null | boolean;
 }
 
-export interface CompletedWordleRecord
-  extends CompletedWheresVitoshiOrWordleRecord {
+export interface CompletedWordleRecord {
+  user_address: string;
   attempts: number;
+  play_time: BigInt;
 }

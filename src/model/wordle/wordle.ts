@@ -10,7 +10,6 @@ class wordleClass {
       const createWordlesTableQuery = `CREATE TABLE IF NOT EXISTS wordles (
                 wordle_id INT AUTO_INCREMENT PRIMARY KEY,
                 word VARCHAR(255) NOT NULL,
-                contestant INT NOT NULL,
                 user_address VARCHAR(255) NOT NULL, 
                 is_wordle_running BOOLEAN NOT NULL, 
                 has_user_won BOOLEAN NOT NULL,
@@ -41,12 +40,10 @@ class wordleClass {
 
   createWordleAndGetWordleId(
     userAddress: string,
-    word: string,
-    contestant: number
+    word: string
   ): Promise<{ createdWordleId: number }> {
     const wordleRecord: WordleRecord = {
       word,
-      contestant,
       user_address: userAddress,
       is_wordle_running: true,
       has_user_won: false,
@@ -231,7 +228,7 @@ class wordleClass {
       function (resolve, reject) {
         const getDidPass = `
     SELECT
-      user_address, contestant, play_time, attempts
+      user_address, play_time, attempts
     FROM
       wordles
     WHERE
@@ -250,16 +247,73 @@ class wordleClass {
     return getAllCompletedWordlesPromise;
   }
 
+  howManyGamesInThePast_X_Hours = async (
+    userAddress: string,
+    X_hours: number
+  ): Promise<number> => {
+    if (!Number.isInteger(X_hours) || X_hours < 0) {
+      throw new Error("X_hours must be a non-negative integer.");
+    }
+
+    const startTimesArr = await this.getStartTimesByUserAddress(userAddress);
+    const pastTime: Date = new Date(
+      new Date().getTime() - X_hours * 60 * 60 * 1000
+    );
+
+    const count: number = startTimesArr.reduce(
+      (acc: number, game: { start_time: BigInt }) => {
+        const startTime: Date = new Date(Number(game.start_time));
+        if (startTime >= pastTime) {
+          return acc + 1;
+        } else {
+          return acc;
+        }
+      },
+      0
+    );
+
+    return count;
+  };
+
+  protected async getStartTimesByUserAddress(userAddress: string) {
+    const getCompletedGamesPromise = new Promise<{ start_time: BigInt }[]>(
+      function (resolve, reject) {
+        const getCompletedGamesQuery = `
+        SELECT
+          start_time
+        FROM
+          wordles
+        WHERE
+          user_address = ?
+      `;
+
+        connection.query(
+          getCompletedGamesQuery,
+          [userAddress],
+          function (err, result) {
+            if (err) {
+              reject(err);
+            } else {
+              resolve(result);
+            }
+          }
+        );
+      }
+    );
+
+    return getCompletedGamesPromise;
+  }
+
   async getCompletedGamesByUserAddress(userAddress: string) {
     const getCompletedGamesPromise = new Promise<CompletedWordleRecord[]>(
       function (resolve, reject) {
         const getCompletedGamesQuery = `
         SELECT
-          user_address, contestant, play_time, attempts
+          user_address, play_time, attempts
         FROM
           wordles
         WHERE
-          has_user_won = 1 AND user_address = ?
+          has_user_won = true AND user_address = ?
         ORDER BY
           play_time ASC, attempts ASC
       `;
@@ -340,22 +394,22 @@ class wordleClass {
     return getIsWordleRunningPromise;
   }
 
-  getGamesByContestant = async function (_contestant: number) {
+  getGamesByUserAddress = async function (_userAddress: string) {
     const getGamesByUserPromise = new Promise<
-      [{ play_time: number; attempts: number }] | []
+      [{ play_time: number; attempts: number; start_time: BigInt }] | []
     >(function (resolve, reject) {
       const getWordleGamesQuery = `
     SELECT
-      play_time, attempts
+      play_time,attempts,start_time
     FROM
       wordles
     WHERE 
-      contestant = ?
+      user_address = ?
       `;
 
       connection.query(
         getWordleGamesQuery,
-        [_contestant],
+        [_userAddress],
         function (err, result) {
           if (err) {
             err.message = "getGamesByUserPromise-error";
