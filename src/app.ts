@@ -35,15 +35,15 @@ app.get("/", (req: Request, res: Response) => {
 
 app.use(express.json());
 
-// export const corsOptions: cors.CorsOptions = {
-//   origin: "https://vitoshisgames.co.uk",
-//   credentials: true,
-// };
-
 export const corsOptions: cors.CorsOptions = {
-  origin: "https://localhost:5173",
+  origin: "https://vitoshisgames.co.uk",
   credentials: true,
 };
+
+// export const corsOptions: cors.CorsOptions = {
+//   origin: "https://localhost:5173",
+//   credentials: true,
+// };
 
 // export const corsOptions: cors.CorsOptions = {
 //   origin: "https://wordle-frontend.pages.dev",
@@ -54,14 +54,8 @@ app.use(cors(corsOptions));
 
 // Now getUser function will be available on all routes
 app.use(authMiddleware);
-app.use("/api/pairs", pairsRouter);
-app.use("/api/tetris", tetrisRouter);
-app.use("/api/slider", sliderRouter);
-app.use("/api/skippingStones", skippingStonesRouter);
-app.use("/api/wheresVitoshi", wheresVitoshiRouter);
-app.use("/api/minesweeper", minesweeperRouter);
+
 app.use("/api/wordle", wordleRouter);
-app.use("/api/nft", nftRouter);
 app.use("/api/auth", authRouter);
 
 app.get("*", function (req: Request, res: Response) {
@@ -72,6 +66,6 @@ app.get("*", function (req: Request, res: Response) {
 const dbConnection = connection;
 
 const express_Server = app.listen(PORT, () => {
-  console.log(`Server listening on ${PORT}`);
+  console.log(`Server listening on ${PORT} - wordle standalone`);
   const io = new Io(express_Server);
 });
