@@ -8,14 +8,13 @@ export class Login {
     const createLoginTableQuery = `
             CREATE TABLE IF NOT EXISTS
                 login (
-                    nonce VARCHAR(16) PRIMARY KEY
+                    nonce VARCHAR(36) PRIMARY KEY
                        )`;
 
     connection.query(createLoginTableQuery, async function (err, result) {
       if (err) {
         console.error("error creating login table - ", err);
       } else if (result) {
-;
       }
     });
   }
