@@ -66,61 +66,45 @@ class wordleClass {
     });
   }
 
-  createResultObj = (value: any, checked: any, correct: any) => {
-    return {
-      value,
-      checked,
-      correct,
-    };
-  };
-
-  async checkIfUserWon(
+  async checkGameStatus(
     user_word: Word[],
     wordleId: number,
     user_address: string
   ): Promise<GameStatus> {
     try {
       const isWordleRunning = await this.getIsWordleRunnig(wordleId);
-      if (!isWordleRunning) return { game_already_over: true };
+      if (!isWordleRunning) return { game_already_over: true, attempts: 0 };
 
       const getWordFromWordIdQuery =
-        "SELECT word FROM wordles WHERE wordle_id = ? AND user_address = ?";
+        "SELECT word,attempts FROM wordles WHERE wordle_id = ? AND user_address = ?";
+
+      const createResultFunc = this.createResultObj;
 
       const res: GameStatus = await new Promise<GameStatus>(
         (resolve, reject) => {
           connection.query(
             getWordFromWordIdQuery,
             [wordleId, user_address],
-            function (error, results) {
+            function (
+              error,
+              results: [{ word: string; attempts: number }] | []
+            ) {
               if (error) {
                 reject(error);
               }
-              if (results) {
-                const createResultObj = (
-                  value: string,
-                  checked: boolean,
-                  correct: boolean,
-                  is_in_word: boolean | null
-                ): Word => {
-                  return {
-                    value,
-                    checked,
-                    correct,
-                    is_in_word,
-                  };
-                };
-
+              if (results.length) {
+                const numberOfAttempts = results[0].attempts;
                 let correct = true;
                 let resArr: Word[] = [];
                 let wordArrSplit = String(results[0].word).split("");
-                let wordInDb = String(results[0].word);
+                let gameWord = String(results[0].word);
                 for (let index = 0; index < user_word.length; index++) {
-                  const element = user_word[index].value;
+                  const character = user_word[index].value;
 
-                  if (element !== wordArrSplit[index]) {
-                    if (wordInDb.includes(String(element).toUpperCase())) {
+                  if (character !== wordArrSplit[index]) {
+                    if (gameWord.includes(String(character).toUpperCase())) {
                       resArr.push(
-                        createResultObj(
+                        createResultFunc(
                           user_word[index].value,
                           true,
                           false,
@@ -129,7 +113,7 @@ class wordleClass {
                       );
                     } else {
                       resArr.push(
-                        createResultObj(
+                        createResultFunc(
                           user_word[index].value,
                           true,
                           false,
@@ -140,20 +124,21 @@ class wordleClass {
                     correct = false;
                   } else if (
                     index == 4 &&
-                    element == wordArrSplit[index] &&
+                    character == wordArrSplit[index] &&
                     correct
                   ) {
                     resArr.push(
-                      createResultObj(user_word[index].value, true, true, true)
+                      createResultFunc(user_word[index].value, true, true, true)
                     );
                     resolve({
                       game_already_over: false,
                       user_won: correct,
                       responseArr: resArr,
+                      attempts: numberOfAttempts,
                     });
                   } else {
                     resArr.push(
-                      createResultObj(user_word[index].value, true, true, true)
+                      createResultFunc(user_word[index].value, true, true, true)
                     );
                   }
                 }
@@ -161,6 +146,7 @@ class wordleClass {
                   game_already_over: false,
                   user_won: correct,
                   responseArr: resArr,
+                  attempts: numberOfAttempts,
                 });
               }
             }
@@ -177,8 +163,12 @@ class wordleClass {
   async updateWordleRecord(
     wordleId: number,
     user_address: string,
-    has_user_won: boolean
-  ): Promise<{ updateSuccessful: boolean }> {
+    has_user_won: boolean,
+    attempts: number
+  ): Promise<
+    | { updateSuccessful: false }
+    | { updateSuccessful: true; did_user_lose: boolean }
+  > {
     try {
       const start_time = await this.getStartTime(wordleId);
       const end_time = has_user_won ? Date.now() : undefined;
@@ -195,9 +185,16 @@ class wordleClass {
       WHERE
         wordle_id = ? AND user_address = ?`;
 
-      const shouldWorldeRun = !has_user_won;
+      const did_user_lose = !has_user_won && attempts + 1 === 6;
 
-      return new Promise<{ updateSuccessful: boolean }>((resolve, reject) => {
+      const shouldWorldeRun = !(has_user_won || did_user_lose);
+
+      console.log("shouldWorldeRun:", shouldWorldeRun);
+
+      return new Promise<
+        | { updateSuccessful: false }
+        | { updateSuccessful: true; did_user_lose: boolean }
+      >((resolve, reject) => {
         connection.query(
           updateQuery,
           [
@@ -212,7 +209,7 @@ class wordleClass {
             if (error) {
               reject({ updateSuccessful: false });
             } else {
-              resolve({ updateSuccessful: true });
+              resolve({ updateSuccessful: true, did_user_lose });
             }
           }
         );
@@ -339,12 +336,18 @@ class wordleClass {
     wordleId: number,
     userAddress: string
   ): Promise<{ abandonSuccess: boolean } | void> {
-    console.log("abandoning--gameId:", wordleId, "--userAddress:", userAddress);
+    try {
+      console.log(
+        "abandoning--gameId:",
+        wordleId,
+        "--userAddress:",
+        userAddress
+      );
 
-    const isWorldeRunning = await this.getIsWordleRunnig(wordleId);
-    if (!isWorldeRunning) return;
+      const isWorldeRunning = await this.getIsWordleRunnig(wordleId);
+      if (!isWorldeRunning) return;
 
-    const updateQuery = `
+      const updateQuery = `
     UPDATE
       wordles
     SET
@@ -352,19 +355,22 @@ class wordleClass {
     WHERE
      wordle_id = ? AND user_address= ?`;
 
-    return new Promise<any>((resolve, reject) => {
-      connection.query(
-        updateQuery,
-        [wordleId, userAddress],
-        (error, _results, _fields) => {
-          if (error) {
-            reject({ abandonSuccess: false });
-          } else {
-            resolve({ abandonSuccess: true });
+      return new Promise<any>((resolve, reject) => {
+        connection.query(
+          updateQuery,
+          [wordleId, userAddress],
+          (error, _results, _fields) => {
+            if (error) {
+              reject({ abandonSuccess: false });
+            } else {
+              resolve({ abandonSuccess: true });
+            }
           }
-        }
-      );
-    });
+        );
+      });
+    } catch (e) {
+      console.error("abandonWordle-e:", e);
+    }
   }
 
   protected async getIsWordleRunningPromise(wordleId: number) {
@@ -475,6 +481,18 @@ class wordleClass {
     const start_time = await getStartTimePromise;
     return start_time;
   }
+
+  protected createResultObj = (
+    value: string,
+    checked: boolean,
+    correct: boolean,
+    is_in_word: boolean | null
+  ): Word => ({
+    value,
+    checked,
+    correct,
+    is_in_word,
+  });
 }
 
 export const wordle = new wordleClass();
@@ -482,6 +500,7 @@ export const wordle = new wordleClass();
 // Define a new interface for return type
 interface GameStatus {
   game_already_over: boolean;
+  attempts: number;
   user_won?: boolean;
   responseArr?: Word[];
 }

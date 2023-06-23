@@ -71,7 +71,10 @@ export async function getAttemptsInPastHours(
       env_Vars.Game.WORLDE_TIME_PERIOD_IN_HOURS
     );
 
-    return res.status(200).json({ gamesInPast });
+    return res.status(200).json({
+      gamesInPast,
+      limitPerTimePeriod: env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD,
+    });
   } catch (e) {
     console.error("error startWordle:", e);
     res.status(500).json({ message: "error starting WordleGame" });
@@ -95,39 +98,53 @@ export async function attemptWord(
         .json({ message: "attempt body missing required elements" });
 
     if (!determineIfGuessIsValid(word))
-      return res.send({ status: false, message: "Word Not In The List" });
+      return res
+        .status(400)
+        .send({ status: false, message: "Word Not In The List" });
 
     if (!isWordType(user_word))
       return res
-        .status(401)
+        .status(400)
         .json({ status: false, message: "Word in Incorrect Form" });
 
-    const attemptRes = await wordle.checkIfUserWon(
+    const attemptRes = await wordle.checkGameStatus(
       user_word,
       wordleId,
       userAddress
     );
 
     if (attemptRes.game_already_over)
-      return res.status(200).send({ status: true, game_already_over: true });
+      return res.status(400).send({
+        status: true,
+        game_already_over: true,
+        message: "The Game Has Already Ended",
+      });
+
+    const numberOfAttempts = attemptRes.attempts;
 
     let update = await wordle.updateWordleRecord(
       wordleId,
       userAddress,
-      attemptRes.user_won === true
+      attemptRes.user_won === true,
+      numberOfAttempts
     );
 
-    if (update.updateSuccessful)
+    if (update.updateSuccessful) {
+      if (update.did_user_lose) {
+        return res.status(200).send({
+          did_user_lose: true,
+          did_user_win: attemptRes.user_won,
+          responseArr: attemptRes.responseArr,
+        });
+      }
       return res.status(200).send({
-        game_over: false,
-        ...attemptRes,
+        did_user_lose: false,
+        did_user_win: attemptRes.user_won,
+        responseArr: attemptRes.responseArr,
       });
+    }
 
-    return res.status(401).json({
-      status: false,
-      message: "Could Not Update Wordle Record",
-      game_over: false,
-    });
+    throw "Could Not Update Wordle Record";
   } catch (e) {
     console.error(e, "Wordle-guess error");
     res.status(500).json({ status: false, message: "Could Not Continue" });
