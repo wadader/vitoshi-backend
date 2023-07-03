@@ -33,19 +33,18 @@ export async function startWordle(
         userAddress,
         String(word).toUpperCase()
       );
+
+      const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
       res.status(201).json({
         status: true,
         wordleGameId: createdWordleId,
-        time: Number(250) * 1000,
+        gameTimeInSeconds,
       });
       setTimeout(() => {
         wordle.abandonWordle(createdWordleId, userAddress);
-      }, Number(env_Vars.Game.WORDLE_GAMETIME_SECONDS) * 1000);
+      }, Number(gameTimeInSeconds) * 1000);
       return;
-    } else {
-      res.status(201).json({ status: false, message: "Word Is Not A String" });
-      return;
-    }
+    } else throw "Word Is Not A String";
   } catch (e) {
     console.error("error startWordle:", e);
     res.status(500).json({ message: "error starting WordleGame" });
@@ -159,6 +158,9 @@ export async function abandonGame(
   try {
     const wordle_id: number = Number(req.body.wordle_id);
     const userAddress = req.body.userAddress;
+    console.log(
+      `worlde abandon called for id:${wordle_id}, userAddress:${userAddress}`
+    );
 
     if (!wordle_id || userAddress)
       return res.status(400).json({ message: "some details missing" });
