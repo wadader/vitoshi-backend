@@ -13,7 +13,7 @@ export interface Word {
   value: string;
   checked: boolean;
   correct: boolean;
-  is_in_word?: null | boolean;
+  is_in_word: boolean | "isAlsoCorrect";
 }
 
 export interface CompletedWordleRecord {

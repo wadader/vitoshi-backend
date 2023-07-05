@@ -10,15 +10,15 @@ const { authRouter, authMiddleware, getUser } = ThirdwebAuth({
   wallet: new PrivateKeyWallet(env_Vars.Auth.THIRDWEB_AUTH_PRIVATE_KEY),
   authOptions: {
     validateNonce: async (nonce: string) => {
-      const doesNonceExist = await logins.geDoesNonceExist(nonce);
-
-      if (doesNonceExist) {
-        throw new Error("Nonce has already been used!");
-      }
-
-      // Otherwise save nonce in database or storage for later validation
-      logins.saveNonce(nonce);
+      console.log("nonce:", nonce);
     },
+    //   const doesNonceExist = await logins.geDoesNonceExist(nonce);
+    //   if (doesNonceExist) {
+    //     throw new Error("Nonce has already been used!");
+    //   }
+    //   // Otherwise save nonce in database or storage for later validation
+    //   logins.saveNonce(nonce);
+    // },
   },
 });
 

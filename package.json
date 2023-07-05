@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "@thirdweb-dev/auth": "3.2.2-nightly-6816219a-20230623001153",
+    "@thirdweb-dev/auth": "^3.2.7",
     "alchemy-sdk": "^2.8.2",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",

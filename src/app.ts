@@ -49,6 +49,6 @@ app.get("*", function (req: Request, res: Response) {
 const dbConnection = connection;
 
 const express_Server = app.listen(PORT, () => {
-  console.log(`Server listening on ${PORT} - wordle standalone-v3`);
+  console.log(`Server listening on ${PORT} - wordle standalone-v4`);
   const io = new Io(express_Server);
 });

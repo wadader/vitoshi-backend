@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { wordle } from "../../../model/wordle/wordle";
 import { CompletedWordleRecord, Word } from "../../../types/wordle";
 import {
-  determineIfGuessIsValid,
+  guessIsValid,
   determineIfWordTypeCorrect as isWordType,
   words_list,
 } from "./utils";
@@ -16,8 +16,6 @@ export async function startWordle(
 ) {
   try {
     const userAddress: string = req.body.userAddress;
-    const word: string =
-      words_list[Math.floor(Math.random() * words_list.length)];
 
     const gamesInPast = await wordle.howManyGamesInThePast_X_Hours(
       userAddress,
@@ -28,23 +26,23 @@ export async function startWordle(
         .status(400)
         .json({ gamesInPast, message: "Attempts in time period exceeded" });
 
-    if (typeof word == "string") {
-      const { createdWordleId } = await wordle.createWordleAndGetWordleId(
-        userAddress,
-        String(word).toUpperCase()
-      );
+    const word = words_list[Math.floor(Math.random() * words_list.length)];
 
-      const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
-      res.status(201).json({
-        status: true,
-        wordleGameId: createdWordleId,
-        gameTimeInSeconds,
-      });
-      setTimeout(() => {
-        wordle.abandonWordle(createdWordleId, userAddress);
-      }, Number(gameTimeInSeconds) * 1000);
-      return;
-    } else throw "Word Is Not A String";
+    const { createdWordleId } = await wordle.createWordleAndGetWordleId(
+      userAddress,
+      String(word).toUpperCase()
+    );
+
+    const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
+    res.status(201).json({
+      status: true,
+      wordleGameId: createdWordleId,
+      gameTimeInSeconds,
+    });
+    setTimeout(() => {
+      wordle.abandonWordle(createdWordleId, userAddress);
+    }, Number(gameTimeInSeconds) * 1000);
+    return;
   } catch (e) {
     console.error("error startWordle:", e);
     res.status(500).json({ message: "error starting WordleGame" });
@@ -96,7 +94,7 @@ export async function attemptWord(
         .status(400)
         .json({ message: "attempt body missing required elements" });
 
-    if (!determineIfGuessIsValid(word))
+    if (!guessIsValid(word))
       return res
         .status(400)
         .send({ status: false, message: "Word Not In The List" });
@@ -106,10 +104,15 @@ export async function attemptWord(
         .status(400)
         .json({ status: false, message: "Word in Incorrect Form" });
 
+    const misplacedLetters: string[] = [];
+    const correctLetters: string[] = [];
+
     const attemptRes = await wordle.checkGameStatus(
       user_word,
       wordleId,
-      userAddress
+      userAddress,
+      misplacedLetters,
+      correctLetters
     );
 
     if (attemptRes.game_already_over)

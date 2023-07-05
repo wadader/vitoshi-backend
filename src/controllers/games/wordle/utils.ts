@@ -1,6 +1,6 @@
 import { Word } from "../../../types/wordle";
 
-export const words_list: readonly string[] = [
+export const words_list = [
   "which",
   "there",
   "their",
@@ -5758,9 +5758,9 @@ export const words_list: readonly string[] = [
   "rumba",
   "biffy",
   "pupal",
-];
+] as const;
 
-export const VALID_GUESSES: readonly string[] = [
+export const VALID_GUESSES = [
   "aahed",
   "aalii",
   "aargh",
@@ -18875,6 +18875,8 @@ export const VALID_GUESSES: readonly string[] = [
   "zymic",
 ];
 
+const VALID_GUESSES_MAP = new Map(VALID_GUESSES.map((word) => [word, true]));
+
 export const determineIfWordTypeCorrect = (toBeDetermined: Word[]) => {
   if (Array.isArray(toBeDetermined)) {
     const isStringArray =
@@ -18887,10 +18889,11 @@ export const determineIfWordTypeCorrect = (toBeDetermined: Word[]) => {
         );
       });
 
-    return isStringArray; // 👉️ true
+    return isStringArray;
   }
 };
 
-export const determineIfGuessIsValid = (word: string) => {
-  return VALID_GUESSES.includes(String(word).toLowerCase());
+export const guessIsValid = (word: string): boolean => {
+  const isValid = VALID_GUESSES_MAP.get(word.toLowerCase());
+  return isValid || false;
 };

@@ -69,7 +69,9 @@ class wordleClass {
   async checkGameStatus(
     user_word: Word[],
     wordleId: number,
-    user_address: string
+    user_address: string,
+    misplacedLetters: string[],
+    correctLetters: string[]
   ): Promise<GameStatus> {
     try {
       const isWordleRunning = await this.getIsWordleRunnig(wordleId);
@@ -96,13 +98,20 @@ class wordleClass {
                 const numberOfAttempts = results[0].attempts;
                 let correct = true;
                 let resArr: Word[] = [];
+
                 let wordArrSplit = String(results[0].word).split("");
                 let gameWord = String(results[0].word);
                 for (let index = 0; index < user_word.length; index++) {
                   const character = user_word[index].value;
 
                   if (character !== wordArrSplit[index]) {
-                    if (gameWord.includes(String(character).toUpperCase())) {
+                    if (
+                      gameWord.includes(String(character).toUpperCase()) &&
+                      !misplacedLetters.includes(user_word[index].value) &&
+                      !correctLetters.includes(String(character).toUpperCase())
+                    ) {
+                      //is in the word but in the wrong spot and not repeated
+                      misplacedLetters.push(user_word[index].value);
                       resArr.push(
                         createResultFunc(
                           user_word[index].value,
@@ -117,29 +126,39 @@ class wordleClass {
                           user_word[index].value,
                           true,
                           false,
-                          null
+                          false
                         )
                       );
                     }
                     correct = false;
-                  } else if (
-                    index == 4 &&
-                    character == wordArrSplit[index] &&
-                    correct
-                  ) {
-                    resArr.push(
-                      createResultFunc(user_word[index].value, true, true, true)
-                    );
-                    resolve({
-                      game_already_over: false,
-                      user_won: correct,
-                      responseArr: resArr,
-                      attempts: numberOfAttempts,
-                    });
                   } else {
-                    resArr.push(
-                      createResultFunc(user_word[index].value, true, true, true)
-                    );
+                    correctLetters.push(user_word[index].value);
+
+                    if (index == 4 && character == wordArrSplit[index]) {
+                      resArr.push(
+                        createResultFunc(
+                          user_word[index].value,
+                          true,
+                          true,
+                          true
+                        )
+                      );
+                      resolve({
+                        game_already_over: false,
+                        user_won: correct,
+                        responseArr: resArr,
+                        attempts: numberOfAttempts,
+                      });
+                    } else {
+                      resArr.push(
+                        createResultFunc(
+                          user_word[index].value,
+                          true,
+                          true,
+                          true
+                        )
+                      );
+                    }
                   }
                 }
                 resolve({
@@ -188,8 +207,6 @@ class wordleClass {
       const did_user_lose = !has_user_won && attempts + 1 === 6;
 
       const shouldWorldeRun = !(has_user_won || did_user_lose);
-
-      console.log("shouldWorldeRun:", shouldWorldeRun);
 
       return new Promise<
         | { updateSuccessful: false }
@@ -337,15 +354,10 @@ class wordleClass {
     userAddress: string
   ): Promise<{ abandonSuccess: boolean } | void> {
     try {
-      console.log(
-        "abandoning--gameId:",
-        wordleId,
-        "--userAddress:",
-        userAddress
-      );
-
       const isWorldeRunning = await this.getIsWordleRunnig(wordleId);
       if (!isWorldeRunning) return;
+
+      console.log(`wordle-id: ${wordleId} - not finished. Abandoning`);
 
       const updateQuery = `
     UPDATE
@@ -482,17 +494,23 @@ class wordleClass {
     return start_time;
   }
 
-  protected createResultObj = (
+  protected createResultObj(
     value: string,
     checked: boolean,
     correct: boolean,
-    is_in_word: boolean | null
-  ): Word => ({
-    value,
-    checked,
-    correct,
-    is_in_word,
-  });
+    is_in_word: boolean
+  ): Word {
+    const resultObj: Word = {
+      value,
+      checked,
+      correct,
+      is_in_word,
+    };
+
+    if (correct) resultObj.is_in_word = "isAlsoCorrect";
+
+    return resultObj;
+  }
 }
 
 export const wordle = new wordleClass();
