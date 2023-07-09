@@ -142,6 +142,7 @@ export async function attemptWord(
       return res.status(200).send({
         did_user_lose: false,
         did_user_win: attemptRes.user_won,
+        play_time: update.play_time,
         responseArr: attemptRes.responseArr,
       });
     }
@@ -177,22 +178,30 @@ export async function abandonGame(
   }
 }
 
-export async function getAllCompletedGames(
+export async function getScores(
   req: Request,
   res: Response,
   next: NextFunction
 ) {
   try {
+    const timeFrame = req.params.timeFrame as unknown;
+
+    if (timeFrame !== "weekly" && timeFrame !== "daily" && timeFrame !== "all")
+      return res.status(400).json({ message: "time frame not identified" });
+
     // Get the userAddress from the query parameters
     const userAddress = req.query.userAddress as string;
 
-    const completedGames = await wordle.getAllCompletedGames();
+    const completedGames = await wordle.getAllCompletedGames(timeFrame);
 
     let userGames: CompletedWordleRecord[] = [];
 
     // If userAddress is provided, retrieve the filtered records
     if (userAddress) {
-      userGames = await wordle.getCompletedGamesByUserAddress(userAddress);
+      userGames = await wordle.getCompletedGamesByUserAddress(
+        userAddress,
+        timeFrame
+      );
     }
 
     // Create the response object with both arrays

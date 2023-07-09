@@ -21,3 +21,5 @@ export interface CompletedWordleRecord {
   attempts: number;
   play_time: BigInt;
 }
+
+export type TimeFrame = "daily" | "weekly" | "all";

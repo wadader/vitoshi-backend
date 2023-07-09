@@ -1,5 +1,10 @@
 import { connection } from "../../database/database";
-import { CompletedWordleRecord, Word, WordleRecord } from "../../types/wordle";
+import {
+  CompletedWordleRecord,
+  TimeFrame,
+  Word,
+  WordleRecord,
+} from "../../types/wordle";
 
 class wordleClass {
   constructor() {
@@ -186,7 +191,11 @@ class wordleClass {
     attempts: number
   ): Promise<
     | { updateSuccessful: false }
-    | { updateSuccessful: true; did_user_lose: boolean }
+    | {
+        updateSuccessful: true;
+        did_user_lose: boolean;
+        play_time: undefined | number;
+      }
   > {
     try {
       const start_time = await this.getStartTime(wordleId);
@@ -210,7 +219,11 @@ class wordleClass {
 
       return new Promise<
         | { updateSuccessful: false }
-        | { updateSuccessful: true; did_user_lose: boolean }
+        | {
+            updateSuccessful: true;
+            did_user_lose: boolean;
+            play_time: undefined | number;
+          }
       >((resolve, reject) => {
         connection.query(
           updateQuery,
@@ -226,7 +239,7 @@ class wordleClass {
             if (error) {
               reject({ updateSuccessful: false });
             } else {
-              resolve({ updateSuccessful: true, did_user_lose });
+              resolve({ updateSuccessful: true, did_user_lose, play_time });
             }
           }
         );
@@ -237,19 +250,22 @@ class wordleClass {
     }
   }
 
-  async getAllCompletedGames() {
+  getAllCompletedGames = async (timeFrame: TimeFrame) => {
+    const timeCondition = this.getTimeCondition(timeFrame);
+
     const getAllCompletedWordlesPromise = new Promise<CompletedWordleRecord[]>(
       function (resolve, reject) {
         const getDidPass = `
-    SELECT
-      user_address, play_time, attempts
-    FROM
-      wordles
-    WHERE
-      has_user_won = 1
-    ORDER BY
-      play_time ASC, attempts ASC
-      `;
+          SELECT
+            user_address, play_time, attempts
+          FROM
+            wordles
+          WHERE
+            has_user_won = 1
+            ${timeCondition}
+          ORDER BY
+            play_time ASC, attempts ASC
+          `;
 
         connection.query(getDidPass, function (err, result) {
           if (err) {
@@ -258,7 +274,45 @@ class wordleClass {
         });
       }
     );
+
     return getAllCompletedWordlesPromise;
+  };
+
+  async getCompletedGamesByUserAddress(
+    userAddress: string,
+    timeFrame: TimeFrame
+  ) {
+    const timeCondition = this.getTimeCondition(timeFrame);
+
+    const getCompletedGamesPromise = new Promise<CompletedWordleRecord[]>(
+      function (resolve, reject) {
+        const getCompletedGamesQuery = `
+          SELECT
+            user_address, play_time, attempts
+          FROM
+            wordles
+          WHERE
+            has_user_won = 1 AND user_address = ?
+            ${timeCondition}
+          ORDER BY
+            play_time ASC, attempts ASC
+        `;
+
+        connection.query(
+          getCompletedGamesQuery,
+          [userAddress],
+          function (err, result) {
+            if (err) {
+              reject(err);
+            } else {
+              resolve(result);
+            }
+          }
+        );
+      }
+    );
+
+    return getCompletedGamesPromise;
   }
 
   howManyGamesInThePast_X_Hours = async (
@@ -299,37 +353,6 @@ class wordleClass {
           wordles
         WHERE
           user_address = ?
-      `;
-
-        connection.query(
-          getCompletedGamesQuery,
-          [userAddress],
-          function (err, result) {
-            if (err) {
-              reject(err);
-            } else {
-              resolve(result);
-            }
-          }
-        );
-      }
-    );
-
-    return getCompletedGamesPromise;
-  }
-
-  async getCompletedGamesByUserAddress(userAddress: string) {
-    const getCompletedGamesPromise = new Promise<CompletedWordleRecord[]>(
-      function (resolve, reject) {
-        const getCompletedGamesQuery = `
-        SELECT
-          user_address, play_time, attempts
-        FROM
-          wordles
-        WHERE
-          has_user_won = true AND user_address = ?
-        ORDER BY
-          play_time ASC, attempts ASC
       `;
 
         connection.query(
@@ -412,38 +435,40 @@ class wordleClass {
     return getIsWordleRunningPromise;
   }
 
-  getGamesByUserAddress = async function (_userAddress: string) {
-    const getGamesByUserPromise = new Promise<
-      [{ play_time: number; attempts: number; start_time: BigInt }] | []
-    >(function (resolve, reject) {
-      const getWordleGamesQuery = `
-    SELECT
-      play_time,attempts,start_time
-    FROM
-      wordles
-    WHERE 
-      user_address = ?
-      `;
+  protected getTimeCondition(timeFrame: TimeFrame) {
+    let timeCondition = "";
 
-      connection.query(
-        getWordleGamesQuery,
-        [_userAddress],
-        function (err, result) {
-          if (err) {
-            err.message = "getGamesByUserPromise-error";
-            reject(err);
-          } else {
-            if (result) {
-              resolve(result);
-            }
-          }
-        }
+    if (timeFrame === "daily") {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      timeCondition = `AND start_time >= ${today.getTime()} AND end_time < ${tomorrow.getTime()}`;
+    } else if (timeFrame === "weekly") {
+      const today = new Date();
+      const startOfWeek =
+        today.getDate() - today.getDay() + (today.getDay() === 0 ? -6 : 1);
+      const endOfWeek = startOfWeek + 6;
+
+      const startOfWeekDate = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        startOfWeek
       );
-    });
-    const gamesByUser = await getGamesByUserPromise;
-    if (gamesByUser.length) return gamesByUser[0];
-    return;
-  };
+      startOfWeekDate.setHours(0, 0, 0, 0);
+      const endOfWeekDate = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        endOfWeek
+      );
+      endOfWeekDate.setHours(23, 59, 59, 999);
+
+      timeCondition = `AND start_time >= ${startOfWeekDate.getTime()} AND end_time <= ${endOfWeekDate.getTime()}`;
+    }
+
+    return timeCondition;
+  }
 
   protected async getIsWordleRunnig(wordleId: number) {
     const getIsWordleRunningPromise = new Promise<boolean>(function (
@@ -515,7 +540,6 @@ class wordleClass {
 
 export const wordle = new wordleClass();
 
-// Define a new interface for return type
 interface GameStatus {
   game_already_over: boolean;
   attempts: number;
