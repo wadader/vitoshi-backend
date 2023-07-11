@@ -1,10 +1,16 @@
+import { rejects } from "assert";
 import { connection } from "../../database/database";
 import {
+  AttemptedWord,
+  AttemptedWordChar,
   CompletedWordleRecord,
+  CorrectWord,
+  GameStatus,
   TimeFrame,
-  Word,
   WordleRecord,
+  WordleWordInformation,
 } from "../../types/wordle";
+import { resolve } from "path";
 
 class wordleClass {
   constructor() {
@@ -72,7 +78,7 @@ class wordleClass {
   }
 
   async checkGameStatus(
-    user_word: Word[],
+    user_word_arr: AttemptedWordChar[],
     wordleId: number,
     user_address: string,
     misplacedLetters: string[],
@@ -82,7 +88,7 @@ class wordleClass {
       const isWordleRunning = await this.getIsWordleRunnig(wordleId);
       if (!isWordleRunning) return { game_already_over: true, attempts: 0 };
 
-      const getWordFromWordIdQuery =
+      const getCorrectWordFromWordIdQuery =
         "SELECT word,attempts FROM wordles WHERE wordle_id = ? AND user_address = ?";
 
       const createResultFunc = this.createResultObj;
@@ -90,7 +96,7 @@ class wordleClass {
       const res: GameStatus = await new Promise<GameStatus>(
         (resolve, reject) => {
           connection.query(
-            getWordFromWordIdQuery,
+            getCorrectWordFromWordIdQuery,
             [wordleId, user_address],
             function (
               error,
@@ -102,24 +108,20 @@ class wordleClass {
               if (results.length) {
                 const numberOfAttempts = results[0].attempts;
                 let correct = true;
-                let resArr: Word[] = [];
+                let resArr: AttemptedWordChar[] = [];
 
-                let wordArrSplit = String(results[0].word).split("");
-                let gameWord = String(results[0].word);
-                for (let index = 0; index < user_word.length; index++) {
-                  const character = user_word[index].value;
+                let correctWordArrSplit = String(results[0].word).split("");
+                let correctWord = String(results[0].word);
+                for (let index = 0; index < user_word_arr.length; index++) {
+                  const character = user_word_arr[index].value;
 
-                  if (character !== wordArrSplit[index]) {
-                    if (
-                      gameWord.includes(String(character).toUpperCase()) &&
-                      !misplacedLetters.includes(user_word[index].value) &&
-                      !correctLetters.includes(String(character).toUpperCase())
-                    ) {
+                  if (character !== correctWordArrSplit[index]) {
+                    if (correctWord.includes(String(character).toUpperCase())) {
                       //is in the word but in the wrong spot and not repeated
-                      misplacedLetters.push(user_word[index].value);
+                      misplacedLetters.push(user_word_arr[index].value);
                       resArr.push(
                         createResultFunc(
-                          user_word[index].value,
+                          user_word_arr[index].value,
                           true,
                           false,
                           true
@@ -128,7 +130,7 @@ class wordleClass {
                     } else {
                       resArr.push(
                         createResultFunc(
-                          user_word[index].value,
+                          user_word_arr[index].value,
                           true,
                           false,
                           false
@@ -137,12 +139,12 @@ class wordleClass {
                     }
                     correct = false;
                   } else {
-                    correctLetters.push(user_word[index].value);
+                    correctLetters.push(user_word_arr[index].value);
 
-                    if (index == 4 && character == wordArrSplit[index]) {
+                    if (index == 4 && character == correctWordArrSplit[index]) {
                       resArr.push(
                         createResultFunc(
-                          user_word[index].value,
+                          user_word_arr[index].value,
                           true,
                           true,
                           true
@@ -157,7 +159,7 @@ class wordleClass {
                     } else {
                       resArr.push(
                         createResultFunc(
-                          user_word[index].value,
+                          user_word_arr[index].value,
                           true,
                           true,
                           true
@@ -253,11 +255,13 @@ class wordleClass {
   getAllCompletedGames = async (timeFrame: TimeFrame) => {
     const timeCondition = this.getTimeCondition(timeFrame);
 
-    const getAllCompletedWordlesPromise = new Promise<CompletedWordleRecord[]>(
+    const getAllCompletedWordles = new Promise<CompletedWordleRecord[]>(
       function (resolve, reject) {
         const getDidPass = `
           SELECT
-            user_address, play_time, attempts
+            user_address,
+            play_time, 
+            attempts
           FROM
             wordles
           WHERE
@@ -275,7 +279,25 @@ class wordleClass {
       }
     );
 
-    return getAllCompletedWordlesPromise;
+    const getDistinctPlayersCount = new Promise<{ user_count: number }>(
+      function (resolve, reject) {
+        const usersCountQuery = `
+      SELECT
+        COUNT(DISTINCT(user_address)) as user_count
+      FROM
+        wordles
+      WHERE
+        has_user_won = 1
+        ${timeCondition}
+      `;
+        connection.query(usersCountQuery, function (err, result) {
+          if (err) reject(err);
+          else resolve(result[0]);
+        });
+      }
+    );
+
+    return Promise.all([getAllCompletedWordles, getDistinctPlayersCount]);
   };
 
   async getCompletedGamesByUserAddress(
@@ -342,6 +364,120 @@ class wordleClass {
 
     return count;
   };
+
+  protected getWordByWordleId(wordle_id: number): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const query = `SELECT word FROM wordles WHERE wordle_id = ?`;
+      connection.query(query, [wordle_id], function (err, result) {
+        if (err) {
+          console.error(err, "error getting word by wordle_id");
+          reject(err);
+        } else if (result.length > 0) {
+          resolve(result[0].word);
+        } else {
+          reject(new Error("No record found for the provided wordle_id"));
+        }
+      });
+    });
+  }
+
+  removeInWordDuplicates = async (
+    wordInfo: WordleWordInformation,
+    responseArr: AttemptedWordChar[]
+  ): Promise<AttemptedWordChar[]> => {
+    const { wordleId, attemptedWord } = wordInfo;
+    const correctWordInfo = await this.getCorrectWordInformation(wordleId);
+    const attemptedWordInfo = this.getAttemptedWordInformation(
+      attemptedWord,
+      responseArr
+    );
+
+    const attemptedWordLetters = Object.keys(attemptedWordInfo);
+
+    for (let i = 0; i < attemptedWordLetters.length; i++) {
+      const letter = attemptedWordLetters[i];
+      const attemptedWordLetter = attemptedWordInfo[letter];
+      const correctWordLetterFreq = correctWordInfo[letter];
+
+      if (
+        attemptedWordLetter &&
+        correctWordLetterFreq &&
+        attemptedWordLetter.total > correctWordLetterFreq
+      ) {
+        const difference = attemptedWordLetter.total - correctWordLetterFreq;
+
+        let j = 0;
+        let lettersRemoved = 0;
+
+        while (lettersRemoved < difference) {
+          const attemptedWordChar = responseArr[j];
+
+          if (attemptedWordChar.value.toLowerCase() === letter.toLowerCase()) {
+            if (attemptedWordChar.is_in_word) {
+              attemptedWordChar.cancelled = true;
+              lettersRemoved++;
+            }
+          }
+          j++;
+        }
+      }
+    }
+    return responseArr;
+  };
+
+  protected getCorrectWordInformation = async (
+    wordleId: number
+  ): Promise<CorrectWord> => {
+    const wordInfo: CorrectWord = {};
+
+    const correctWord = await this.getWordByWordleId(wordleId);
+
+    const correctWordArr = correctWord.split("");
+
+    correctWordArr.forEach((letter) => {
+      if (wordInfo[letter]) wordInfo[letter] = wordInfo[letter] + 1;
+      else wordInfo[letter] = 1;
+    });
+
+    return wordInfo;
+  };
+
+  protected getAttemptedWordInformation(
+    word: string,
+    responseArr: AttemptedWordChar[]
+  ): AttemptedWord {
+    let wordInfo: AttemptedWord = {};
+
+    for (let i = 0; i < word.length; i++) {
+      let char = word[i];
+      let response = responseArr[i];
+
+      if (!wordInfo[char]) {
+        wordInfo[char] = {
+          correct: 0,
+          is_in_word: 0,
+          total: 0,
+        };
+      }
+
+      const charInfo = wordInfo[char];
+      if (charInfo) {
+        if (response.correct || response.is_in_word) {
+          charInfo.total += 1;
+
+          if (response.correct) {
+            charInfo.correct += 1;
+          }
+
+          if (response.is_in_word === true) {
+            charInfo.is_in_word += 1;
+          }
+        }
+      }
+    }
+
+    return wordInfo;
+  }
 
   protected async getStartTimesByUserAddress(userAddress: string) {
     const getCompletedGamesPromise = new Promise<{ start_time: BigInt }[]>(
@@ -524,25 +660,14 @@ class wordleClass {
     checked: boolean,
     correct: boolean,
     is_in_word: boolean
-  ): Word {
-    const resultObj: Word = {
+  ): AttemptedWordChar {
+    return {
       value,
       checked,
       correct,
       is_in_word,
     };
-
-    if (correct) resultObj.is_in_word = "isAlsoCorrect";
-
-    return resultObj;
   }
 }
 
 export const wordle = new wordleClass();
-
-interface GameStatus {
-  game_already_over: boolean;
-  attempts: number;
-  user_won?: boolean;
-  responseArr?: Word[];
-}

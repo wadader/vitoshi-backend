@@ -1,12 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { wordle } from "../../../model/wordle/wordle";
-import { CompletedWordleRecord, Word } from "../../../types/wordle";
-import {
-  guessIsValid,
-  determineIfWordTypeCorrect as isWordType,
-  words_list,
-} from "./utils";
-import { NoGameForContestant } from "../../../types/error";
+import { CompletedWordleRecord } from "../../../types/wordle";
+import { guessIsValid, isWordArr, words_list } from "./utils";
 import { env_Vars } from "../../../config/config";
 
 export async function startWordle(
@@ -26,11 +21,14 @@ export async function startWordle(
         .status(400)
         .json({ gamesInPast, message: "Attempts in time period exceeded" });
 
-    const word = words_list[Math.floor(Math.random() * words_list.length)];
+    // const randomWord =
+    //   words_list[Math.floor(Math.random() * words_list.length)];
+
+    const randomWord = "plant";
 
     const { createdWordleId } = await wordle.createWordleAndGetWordleId(
       userAddress,
-      String(word).toUpperCase()
+      String(randomWord).toUpperCase()
     );
 
     const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
@@ -84,22 +82,28 @@ export async function attemptWord(
   next: NextFunction
 ) {
   try {
-    const user_word = req.body.user_word;
-    const word = req.body.word;
-    const wordleId = req.body.wordleId;
+    const user_word_arr = req.body.user_word_arr;
+    const attemptedWord = req.body.word as string;
+    const wordleId = Number(req.body.wordleId);
     const userAddress = req.body.userAddress;
 
-    if (!user_word || !word || !wordleId || !Array.isArray(user_word))
+    if (
+      !user_word_arr ||
+      !attemptedWord ||
+      !wordleId ||
+      !Number(wordleId) ||
+      !Array.isArray(user_word_arr)
+    )
       return res
         .status(400)
         .json({ message: "attempt body missing required elements" });
 
-    if (!guessIsValid(word))
+    if (!guessIsValid(attemptedWord))
       return res
         .status(400)
         .send({ status: false, message: "Word Not In The List" });
 
-    if (!isWordType(user_word))
+    if (!isWordArr(user_word_arr))
       return res
         .status(400)
         .json({ status: false, message: "Word in Incorrect Form" });
@@ -108,7 +112,7 @@ export async function attemptWord(
     const correctLetters: string[] = [];
 
     const attemptRes = await wordle.checkGameStatus(
-      user_word,
+      user_word_arr,
       wordleId,
       userAddress,
       misplacedLetters,
@@ -132,19 +136,27 @@ export async function attemptWord(
     );
 
     if (update.updateSuccessful) {
-      if (update.did_user_lose) {
+      const responseArr = attemptRes.responseArr;
+      if (responseArr) {
+        const sanitizedResponseArr = await wordle.removeInWordDuplicates(
+          { wordleId, attemptedWord },
+          responseArr
+        );
+
+        if (update.did_user_lose) {
+          return res.status(200).send({
+            did_user_lose: true,
+            did_user_win: attemptRes.user_won,
+            responseArr: sanitizedResponseArr,
+          });
+        }
         return res.status(200).send({
-          did_user_lose: true,
+          did_user_lose: false,
           did_user_win: attemptRes.user_won,
-          responseArr: attemptRes.responseArr,
+          play_time: update.play_time,
+          responseArr: sanitizedResponseArr,
         });
       }
-      return res.status(200).send({
-        did_user_lose: false,
-        did_user_win: attemptRes.user_won,
-        play_time: update.play_time,
-        responseArr: attemptRes.responseArr,
-      });
     }
 
     throw "Could Not Update Wordle Record";
@@ -166,7 +178,7 @@ export async function abandonGame(
       `worlde abandon called for id:${wordle_id}, userAddress:${userAddress}`
     );
 
-    if (!wordle_id || userAddress)
+    if (!wordle_id || !userAddress)
       return res.status(400).json({ message: "some details missing" });
     let result = await wordle.abandonWordle(wordle_id, userAddress);
 
@@ -192,7 +204,9 @@ export async function getScores(
     // Get the userAddress from the query parameters
     const userAddress = req.query.userAddress as string;
 
-    const completedGames = await wordle.getAllCompletedGames(timeFrame);
+    const [completedGames, user_count] = await wordle.getAllCompletedGames(
+      timeFrame
+    );
 
     let userGames: CompletedWordleRecord[] = [];
 
@@ -209,14 +223,16 @@ export async function getScores(
       ? {
           allRecords: completedGames,
           userRecords: userGames,
+          userCount: user_count.user_count,
         }
       : {
           allRecords: completedGames,
+          userCount: user_count.user_count,
         };
 
     res.status(200).json(response);
   } catch (e) {
-    console.error("wordle-getAllCompletedGames-error:", e);
-    res.status(500).json({ message: "error getting wordlea ll scores" });
+    console.error("wordle-getScores-error:", e);
+    res.status(500).json({ message: "error getting wordles scores" });
   }
 }

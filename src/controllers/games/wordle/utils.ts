@@ -1,4 +1,4 @@
-import { Word } from "../../../types/wordle";
+import { AttemptedWordChar } from "../../../types/wordle";
 
 export const words_list = [
   "which",
@@ -18877,7 +18877,9 @@ export const VALID_GUESSES = [
 
 const VALID_GUESSES_MAP = new Map(VALID_GUESSES.map((word) => [word, true]));
 
-export const determineIfWordTypeCorrect = (toBeDetermined: Word[]) => {
+export const isWordArr = (
+  toBeDetermined: unknown
+): toBeDetermined is AttemptedWordChar[] => {
   if (Array.isArray(toBeDetermined)) {
     const isStringArray =
       toBeDetermined.length > 0 &&
@@ -18891,6 +18893,7 @@ export const determineIfWordTypeCorrect = (toBeDetermined: Word[]) => {
 
     return isStringArray;
   }
+  return false;
 };
 
 export const guessIsValid = (word: string): boolean => {

@@ -1,4 +1,4 @@
-export interface WordleRecord {
+interface WordleRecord {
   user_address: string;
   word: string;
   is_wordle_running: boolean;
@@ -9,17 +9,55 @@ export interface WordleRecord {
   has_user_won?: boolean;
 }
 
-export interface Word {
+interface AttemptedWordChar {
   value: string;
   checked: boolean;
   correct: boolean;
-  is_in_word: boolean | "isAlsoCorrect";
+  is_in_word: boolean;
+  cancelled?: boolean;
 }
 
-export interface CompletedWordleRecord {
+interface CompletedWordleRecord {
   user_address: string;
   attempts: number;
   play_time: BigInt;
 }
 
-export type TimeFrame = "daily" | "weekly" | "all";
+type TimeFrame = "daily" | "weekly" | "all";
+
+interface GameStatus {
+  game_already_over: boolean;
+  attempts: number;
+  user_won?: boolean;
+  responseArr?: AttemptedWordChar[];
+}
+
+interface LetterInformation {
+  correct: number;
+  is_in_word: number;
+  total: number;
+}
+
+interface AttemptedWord {
+  [key: string]: LetterInformation | undefined;
+}
+
+interface CorrectWord {
+  [key: string]: number;
+}
+
+interface WordleWordInformation {
+  wordleId: number;
+  attemptedWord: string;
+}
+
+export type {
+  WordleRecord,
+  AttemptedWordChar,
+  CompletedWordleRecord,
+  TimeFrame,
+  GameStatus,
+  AttemptedWord,
+  CorrectWord,
+  WordleWordInformation
+};
