@@ -21,10 +21,10 @@ export async function startWordle(
         .status(400)
         .json({ gamesInPast, message: "Attempts in time period exceeded" });
 
-    // const randomWord =
-    //   words_list[Math.floor(Math.random() * words_list.length)];
+    const randomWord =
+      words_list[Math.floor(Math.random() * words_list.length)];
 
-    const randomWord = "plant";
+    // const randomWord = "poppy";
 
     const { createdWordleId } = await wordle.createWordleAndGetWordleId(
       userAddress,
