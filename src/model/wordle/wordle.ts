@@ -413,7 +413,9 @@ class wordleClass {
           const attemptedWordChar = responseArr[j];
 
           if (attemptedWordChar.value.toLowerCase() === letter.toLowerCase()) {
-            if (attemptedWordChar.is_in_word) {
+            const shouldRemove =
+              attemptedWordChar.is_in_word && !attemptedWordChar.correct;
+            if (shouldRemove) {
               attemptedWordChar.cancelled = true;
               lettersRemoved++;
             }
