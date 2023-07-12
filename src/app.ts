@@ -15,7 +15,7 @@ import { wordleRouter } from "./routes/wordle_routes";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
-const PORT = env_Vars.App.BACKEND_PORT;
+// const PORT = env_Vars.App.BACKEND_PORT;
 
 const app = express();
 export const httpServer = createServer(app);
@@ -48,7 +48,9 @@ app.get("*", function (req: Request, res: Response) {
 
 const dbConnection = connection;
 
+const PORT = process.env.PORT || env_Vars.App.BACKEND_PORT;
+
 const express_Server = app.listen(PORT, () => {
-  console.log(`Server listening on ${PORT} - wordle standalone-v4`);
+  console.log(`Server listening on ${PORT} - wordle staging-v1`);
   const io = new Io(express_Server);
 });
