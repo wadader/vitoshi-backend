@@ -337,23 +337,25 @@ class wordleClass {
     return getCompletedGamesPromise;
   }
 
-  getScoresInRang = async (
+  getScoresInRange = async (
     startDate: string,
     endDate: string,
     limit?: number
   ) => {
     // Validate date format
-    const dateRegEx = /^\d{2}\/\d{2}\/\d{4}$/;
+
+    const invalidFormat =
+      'Invalid date format. Dates should be in the format : "DD-MM-YYYY"';
+    const dateRegEx = /^\d{2}-\d{2}-\d{4}$/;
     if (!dateRegEx.test(startDate) || !dateRegEx.test(endDate)) {
-      throw new Error(
-        'Invalid date format. Dates should be in the format : "DD/MM/YYYY"'
-      );
+      throw new Error(invalidFormat);
     }
 
     // Convert dates to Unix timestamps in milliseconds
-    const start = new Date(startDate.split("/").reverse().join("-")).getTime();
-    const end = new Date(endDate.split("/").reverse().join("-")).getTime();
+    const start = new Date(startDate.split("-").reverse().join("-")).getTime();
+    const end = new Date(endDate.split("-").reverse().join("-")).getTime();
 
+    if (!start || !end) throw new Error(invalidFormat);
     if (end <= start) {
       throw new Error("endDate must be greater than startDate");
     }
