@@ -9,6 +9,17 @@ interface WordleRecord {
   has_user_won?: boolean;
 }
 
+interface HighScore {
+  user_address: string;
+  word: string;
+  attempts: number;
+  playTimeInSeconds: string;
+  startDate: string;
+  has_user_won: boolean;
+  play_time?: number;
+  start_time?: BigInt;
+}
+
 interface AttemptedWordChar {
   value: string;
   checked: boolean;
@@ -59,5 +70,6 @@ export type {
   GameStatus,
   AttemptedWord,
   CorrectWord,
-  WordleWordInformation
+  WordleWordInformation,
+  HighScore,
 };

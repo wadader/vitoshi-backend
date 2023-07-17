@@ -6,11 +6,11 @@ import {
   CompletedWordleRecord,
   CorrectWord,
   GameStatus,
+  HighScore,
   TimeFrame,
   WordleRecord,
   WordleWordInformation,
 } from "../../types/wordle";
-import { resolve } from "path";
 
 class wordleClass {
   constructor() {
@@ -336,6 +336,82 @@ class wordleClass {
 
     return getCompletedGamesPromise;
   }
+
+  getScoresInRange = async (
+    startDate: string,
+    endDate: string,
+    limit?: number
+  ) => {
+    // Validate date format
+
+    const invalidFormat =
+      'Invalid date format. Dates should be in the format : "DD-MM-YYYY"';
+    const dateRegEx = /^\d{2}-\d{2}-\d{4}$/;
+    if (!dateRegEx.test(startDate) || !dateRegEx.test(endDate)) {
+      throw new Error(invalidFormat);
+    }
+
+    // Convert dates to Unix timestamps in milliseconds
+    const start = new Date(startDate.split("-").reverse().join("-")).getTime();
+    const end = new Date(endDate.split("-").reverse().join("-")).getTime();
+
+    if (!start || !end) throw new Error(invalidFormat);
+    if (end <= start) {
+      throw new Error("endDate must be greater than startDate");
+    }
+
+    let limitCondition = "";
+    if (limit && typeof limit === "number" && limit > 0) {
+      limitCondition = `LIMIT ${limit}`;
+    }
+
+    const getGamesQuery = `
+    SELECT
+      user_address, word, has_user_won, start_time, play_time,attempts
+    FROM
+      wordles
+    WHERE
+      has_user_won = true
+    AND
+      start_time >= ? AND end_time < ?
+    ORDER BY 
+      play_time ASC
+    ${limitCondition}
+    `;
+
+    const queryPromise = new Promise<
+      {
+        user_address: string;
+        word: string;
+        has_user_won: boolean;
+        start_time: BigInt;
+        play_time: number;
+        attempts: number;
+      }[]
+    >((resolve, rejects) => {
+      connection.query(getGamesQuery, [start, end], (err, results) => {
+        if (err) {
+          console.error(err);
+          rejects(err);
+        }
+
+        resolve(results);
+      });
+    });
+
+    const highScoresRaw = await queryPromise;
+    const highScores = highScoresRaw.map((score) => {
+      const playTimeInSeconds =
+        (score.play_time / 1000).toFixed(2) + " seconds";
+      const startDate = new Date(Number(score.start_time)).toUTCString();
+
+      const scoreParsed: HighScore = { ...score, playTimeInSeconds, startDate };
+      delete scoreParsed.play_time;
+      delete scoreParsed.start_time;
+      return scoreParsed;
+    });
+    return highScores;
+  };
 
   howManyGamesInThePast_X_Hours = async (
     userAddress: string,
