@@ -1,14 +1,27 @@
 import { NextFunction, Request, Response } from "express";
 import { players } from "../init";
 
-const processUploadededImage = async (
+const processCreatedImage = async (
   req: Request,
   res: Response,
   next: NextFunction
 ) => {
   try {
-    console.log("req.file:", req.file);
+    console.log("created image file:", req.file);
     res.status(201).json({ message: "profile created" });
+  } catch (err) {
+    res.send(500);
+  }
+};
+
+const processUpdatedImage = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    console.log("updated image file", req.file);
+    res.status(200).json({ message: "profile updated" });
   } catch (err) {
     res.send(500);
   }
@@ -35,4 +48,4 @@ const getImageForAddress = async (
   }
 };
 
-export { processUploadededImage, getImageForAddress };
+export { processCreatedImage, processUpdatedImage, getImageForAddress };

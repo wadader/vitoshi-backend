@@ -111,7 +111,7 @@ class Image {
     }
   };
 
-  public updatePlayerMw(req: Request, res: Response, next: NextFunction) {
+  public updatePlayerMw = (req: Request, res: Response, next: NextFunction) => {
     try {
       this.updatePlayerUploadSingle(req, res, function (err) {
         if (err instanceof multer.MulterError) {
@@ -129,7 +129,7 @@ class Image {
       console.error(e);
       return res.status(500);
     }
-  }
+  };
 
   private createDirectory = async (dir: string) => {
     try {

@@ -2,7 +2,8 @@ import express from "express";
 import { createPlayerMw, updatePlayerMw } from "../middleware/images/images";
 import {
   getImageForAddress,
-  processUploadededImage,
+  processCreatedImage,
+  processUpdatedImage,
 } from "../controllers/profiles/profiles";
 
 const profileRouter = express.Router();
@@ -12,7 +13,7 @@ profileRouter.post(
   (req, res, next) => {
     createPlayerMw(req, res, next);
   },
-  processUploadededImage
+  processCreatedImage
 );
 
 profileRouter.patch(
@@ -20,7 +21,7 @@ profileRouter.patch(
   (req, res, next) => {
     updatePlayerMw(req, res, next);
   },
-  processUploadededImage
+  processUpdatedImage
 );
 
 profileRouter.get("/pfp", getImageForAddress);
