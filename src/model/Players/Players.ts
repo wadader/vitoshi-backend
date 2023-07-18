@@ -1,5 +1,6 @@
+import { rejects } from "assert";
 import { connection } from "../../database/database";
-import { PlayerRecord, duplicateError } from "../../types/player";
+import { PlayerRecord, getDuplicateError } from "../../types/player";
 
 class Players {
   constructor() {
@@ -134,7 +135,15 @@ class Players {
           playerRecord,
           (error, results) => {
             if (error) {
-              if (error.code === "ER_DUP_ENTRY") reject(duplicateError);
+              console.error("create error:", error);
+              if (error.code === "ER_DUP_ENTRY") {
+                const sqlMessage = error.sqlMessage;
+                if (sqlMessage) {
+                  const duplicate = extractDuplicate(sqlMessage);
+                  const duplicateError = getDuplicateError(duplicate);
+                  reject(duplicateError);
+                }
+              }
             } else {
               resolve({ createdPlayerId: results.insertId });
             }
@@ -191,6 +200,41 @@ class Players {
 
     return await incrementPfpNoncePromise;
   };
+
+  updatePfp = async (_address: string, _newPfpLocation: string) => {
+    const updateImageQuery = `
+    UPDATE
+      players
+    SET
+      pfp_location = ?
+    WHERE
+      address = ?
+    `;
+
+    const updatePfpPromise = new Promise<void>((resolve, rejects) => {
+      connection.query(
+        updateImageQuery,
+        [_newPfpLocation, _address],
+        function (err, results) {
+          if (err) rejects(err);
+          else resolve(results);
+        }
+      );
+    });
+    await updatePfpPromise;
+  };
 }
 
 export { Players };
+
+function extractDuplicate(sqlMessage: string) {
+  const pattern = /Duplicate entry '(.*?)' for key '(.*?)'/;
+  const match = sqlMessage.match(pattern);
+  if (match) {
+    const value = match[1];
+    const key = match[2];
+    return { value, key };
+  } else {
+    throw "duplicate entry message incorrectly formatter";
+  }
+}

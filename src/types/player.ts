@@ -1,4 +1,4 @@
-import { type } from "os";
+import { ERR_DUPLICATE_ } from "./error";
 
 interface PlayerRecord {
   address: string;
@@ -8,6 +8,15 @@ interface PlayerRecord {
 
 export type { PlayerRecord };
 
-const duplicateError = new Error("some player property duplicated");
-
-export { duplicateError };
+function getDuplicateError({
+  value,
+  key,
+}: {
+  value: string;
+  key: string;
+}): Error {
+  const duplicateError = new Error(`${value} duplicate in ${key}`);
+  duplicateError.name = ERR_DUPLICATE_;
+  return duplicateError;
+}
+export { getDuplicateError };

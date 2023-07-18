@@ -1,20 +1,16 @@
 import express from "express";
 import { Request, Response } from "express";
 import cors from "cors";
-import { static as expressStatic } from "express";
-import { join } from "path";
 import { connection } from "./database/database";
 import { env_Vars } from "./config/config";
-
 import {
   authMiddleware,
   authRouter,
 } from "./middleware/authentication/thirdwebAuth";
-
 import { createServer } from "http";
 import { Io } from "./controllers/games/tetris/socket/socket";
 import { wordleRouter } from "./routes/wordle_routes";
-import { imageRouter } from "./routes/images";
+import { profileRouter } from "./routes/profile_route";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -46,7 +42,7 @@ app.use(authMiddleware);
 
 app.use("/api/wordle", wordleRouter);
 app.use("/api/auth", authRouter);
-// app.use("/api/image", imageRouter);
+app.use("/api/profile", profileRouter);
 
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");

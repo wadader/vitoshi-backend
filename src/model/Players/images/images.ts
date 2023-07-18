@@ -1,34 +1,83 @@
 import { mkdir } from "fs/promises";
 import multer, { diskStorage } from "multer";
 import { Players } from "../Players";
-import { Request } from "express";
-import { MysqlError } from "mysql/index";
+import {
+  getAddressInvalidError,
+  getAddressMissingError,
+  getAddressOrNameMissingError,
+} from "../../../types/error";
+import { isAddress } from "ethers/lib/utils";
 
 const players = new Players();
 
 class Image {
-  private saveImages: multer.Multer;
-  private imageFieldName: string;
+  public createPlayerImageUpload!: multer.Multer;
+  public updatePlayerImageUpload!: multer.Multer;
+  public imageFieldName: string;
 
   constructor(private _userAvatarsDir: string, _imageFieldName: string) {
     this.imageFieldName = _imageFieldName;
     this.createDirectory(_userAvatarsDir);
 
-    const storage = diskStorage({
-      destination: (req, file, callback) => {
-        callback(null, _userAvatarsDir);
-      },
-      filename: (req, file, callback) => {
-        this.createPlayerAndGetPfpFilename(req)
-          .then((pfpFilename) => callback(null, pfpFilename))
-          .catch((err) => {
-            console.error("Error creating player:", err);
-            callback(err, "fail");
-          });
-      },
-    });
+    const setUpCreatePlayerImageUpload = () => {
+      const multerCreatedProfileImageStorage = diskStorage({
+        destination: (req, file, callback) => {
+          callback(null, _userAvatarsDir);
+        },
+        filename: (req, file, callback) => {
+          const userAddress = req.body.userAddress;
+          const userName = req.body.userName;
 
-    this.saveImages = multer({ storage });
+          const validationError = this.validateCreatePlayerFields(
+            userAddress,
+            userName
+          );
+
+          if (validationError) {
+            return callback(validationError, "failed");
+          }
+
+          this.createPlayerAndGetPfpFilename(userAddress, userName)
+            .then((pfpFilename) => callback(null, pfpFilename))
+            .catch((err) => {
+              callback(err, "failed");
+            });
+        },
+      });
+
+      this.createPlayerImageUpload = multer({
+        storage: multerCreatedProfileImageStorage,
+      });
+    };
+
+    const setupUpdatePlayerImageUpload = () => {
+      const multerUpdatedImageStorage = diskStorage({
+        destination: (req, file, callback) => {
+          callback(null, _userAvatarsDir);
+        },
+        filename: (req, file, callback) => {
+          const userAddress = req.body.userAddress;
+          const validationError = this.validateUpdatePlayerFields(userAddress);
+
+          if (validationError) {
+            return callback(validationError, "failed");
+          }
+
+          this.updatePfpAndGetUpdatedPfpFilename(req.body.userAddress)
+            .then((pfpFilename) => callback(null, pfpFilename))
+            .catch((err) => {
+              callback(err, "fail");
+            });
+        },
+      });
+
+      this.updatePlayerImageUpload = multer({
+        storage: multerUpdatedImageStorage,
+      });
+    };
+
+    setUpCreatePlayerImageUpload();
+    setupUpdatePlayerImageUpload();
   }
 
   private createDirectory = async (dir: string) => {
@@ -40,15 +89,18 @@ class Image {
     }
   };
 
-  private createPlayerAndGetPfpFilename = async (req: Request) => {
+  private createPlayerAndGetPfpFilename = async (
+    _userAddress: string,
+    _userName: string
+  ) => {
     try {
       const currentNonce = await players.getPfpNonce();
-      const userAvatarFilename = `${req.body.userAddress}_${currentNonce}.png`;
+      const userAvatarFilename = `${_userAddress}_${currentNonce}.png`;
       const pfpLocation = `${this._userAvatarsDir}/${userAvatarFilename}`;
       const { createdPlayerId } = await players.create(
-        req.body.userAddress,
+        _userAddress,
         pfpLocation,
-        req.body.userName
+        _userName
       );
 
       await players.incrementPfpNonce();
@@ -61,13 +113,42 @@ class Image {
     }
   };
 
-  public getUploadSingleImageMw = () => {
+  private updatePfpAndGetUpdatedPfpFilename = async (_userAddress: string) => {
     try {
-      return this.saveImages.single(this.imageFieldName);
+      const currentNonce = await players.getPfpNonce();
+      const userAvatarFilename = `${_userAddress}_${currentNonce}.png`;
+      const pfpLocation = `${this._userAvatarsDir}/${userAvatarFilename}`;
+      await players.updatePfp(_userAddress, pfpLocation);
+      await players.incrementPfpNonce();
+
+      return userAvatarFilename;
     } catch (err) {
-      console.error(err);
       throw err;
     }
   };
+
+  private validateUpdatePlayerFields(userAddress: string): Error | null {
+    if (!userAddress) {
+      return getAddressMissingError(userAddress);
+    }
+
+    if (!isAddress(userAddress)) return getAddressInvalidError(userAddress);
+
+    return null;
+  }
+
+  private validateCreatePlayerFields(
+    userAddress: string,
+    userName: string
+  ): Error | null {
+    if (!userAddress || !userName) {
+      return getAddressOrNameMissingError(userAddress, userName);
+    }
+
+    if (!isAddress(userAddress)) return getAddressInvalidError(userAddress);
+
+    return null;
+  }
 }
+
 export { Image };
