@@ -47,6 +47,7 @@ class Image {
 
       this.createPlayerImageUpload = multer({
         storage: multerCreatedProfileImageStorage,
+        limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
       });
     };
 
@@ -73,6 +74,7 @@ class Image {
 
       this.updatePlayerImageUpload = multer({
         storage: multerUpdatedImageStorage,
+        limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
       });
     };
 
@@ -152,3 +154,5 @@ class Image {
 }
 
 export { Image };
+
+const MAX_IMAGE_SIZE_IN_BYTES = 1000000; //1 MB
