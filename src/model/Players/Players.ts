@@ -1,6 +1,11 @@
-import { rejects } from "assert";
 import { connection } from "../../database/database";
-import { PlayerRecord, getDuplicateError } from "../../types/player";
+import {
+  getErr_Duplicate,
+  getErr_NoPfpNonce,
+  getErr_No_X_Found,
+} from "../../types/error";
+
+import { PlayerRecord } from "../../types/player";
 
 class Players {
   constructor() {
@@ -140,7 +145,7 @@ class Players {
                 const sqlMessage = error.sqlMessage;
                 if (sqlMessage) {
                   const duplicate = extractDuplicate(sqlMessage);
-                  const duplicateError = getDuplicateError(duplicate);
+                  const duplicateError = getErr_Duplicate(duplicate);
                   reject(duplicateError);
                 }
               }
@@ -170,6 +175,11 @@ class Players {
       (resolve, reject) => {
         connection.query(getPfpNonceQuery, function (error, results, fields) {
           if (error) reject(error);
+          if (!results.length) {
+            const noPfpNonceError = getErr_NoPfpNonce();
+            reject(noPfpNonceError);
+          }
+
           resolve(results);
         });
       }
@@ -222,6 +232,33 @@ class Players {
       );
     });
     await updatePfpPromise;
+  };
+
+  public getImageLocationForAddress = async (userAddress: string) => {
+    const getImgForAddressQuery = `
+        SELECT
+            pfp_location
+        FROM
+            players
+        WHERE
+            address = ?
+            `;
+
+    const getImgForAddrPromise = new Promise<[{ pfp_location: string }]>(
+      (resolve, reject) => {
+        connection.query(
+          getImgForAddressQuery,
+          [userAddress],
+          function (error, results, fields) {
+            if (error) reject(error);
+            if (!results.length) reject(getErr_No_X_Found());
+            resolve(results);
+          }
+        );
+      }
+    );
+
+    return (await getImgForAddrPromise)[0].pfp_location;
   };
 }
 

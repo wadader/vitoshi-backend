@@ -1,7 +1,9 @@
 import express from "express";
-
-import { processUploadededImage } from "../controllers/images/images";
 import { createPlayerMw, updatePlayerMw } from "../middleware/images/images";
+import {
+  getImageForAddress,
+  processUploadededImage,
+} from "../controllers/profiles/profiles";
 
 const profileRouter = express.Router();
 
@@ -20,6 +22,8 @@ profileRouter.patch(
   },
   processUploadededImage
 );
+
+profileRouter.get("/pfp", getImageForAddress);
 
 profileRouter.get("/test", (req, res, next) => {
   res.send("hit");

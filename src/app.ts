@@ -8,7 +8,7 @@ import {
   authRouter,
 } from "./middleware/authentication/thirdwebAuth";
 import { createServer } from "http";
-import { Io } from "./controllers/games/tetris/socket/socket";
+// import { Io } from "./controllers/games/tetris/socket/socket";
 import { wordleRouter } from "./routes/wordle_routes";
 import { profileRouter } from "./routes/profile_route";
 
@@ -53,5 +53,5 @@ const dbConnection = connection;
 
 const express_Server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT} - wordle standalone-v4`);
-  const io = new Io(express_Server);
+  // const io = new Io(express_Server);
 });
