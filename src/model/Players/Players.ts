@@ -52,7 +52,7 @@ class Players {
         reject
       ) {
         const createPfpNonceTableQuery = `CREATE TABLE IF NOT EXISTS pfp_nonce (
-                        id INT AUTO_INCREMENT PRIMARY KEY,
+                        id INT PRIMARY KEY,
                         nonce INT UNSIGNED
                       )`;
         connection.query(
@@ -92,7 +92,13 @@ class Players {
           async function InitializeNonce() {
             console.log("initalizing  pfp_nonce");
             let initPfpPromise = new Promise<void>(function (resolve, reject) {
-              const initializeNonceQuery = `INSERT INTO pfp_nonce SET nonce =1`;
+              const initializeNonceQuery = `
+              INSERT INTO 
+                pfp_nonce
+              SET
+                nonce = 1,
+                id = 1
+                `;
               connection.query(
                 initializeNonceQuery,
                 async function (err, result) {
