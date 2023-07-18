@@ -2,21 +2,23 @@ import { mkdir } from "fs/promises";
 import multer, { diskStorage } from "multer";
 import { Players } from "../Players";
 import {
+  ERR_ADDRESS_INVALID,
+  ERR_DUPLICATE_,
+  ERR_USER_DETAILS_MISSING,
   getAddressInvalidError,
   getAddressMissingError,
   getAddressOrNameMissingError,
 } from "../../../types/error";
 import { isAddress } from "ethers/lib/utils";
+import { NextFunction, Request, RequestHandler, Response } from "express";
 
 const players = new Players();
 
 class Image {
-  public createPlayerImageUpload!: multer.Multer;
-  public updatePlayerImageUpload!: multer.Multer;
-  public imageFieldName: string;
+  private createPlayerUploadSingle!: RequestHandler;
+  private updatePlayerUploadSingle!: RequestHandler;
 
   constructor(private _userAvatarsDir: string, _imageFieldName: string) {
-    this.imageFieldName = _imageFieldName;
     this.createDirectory(_userAvatarsDir);
 
     const setUpCreatePlayerImageUpload = () => {
@@ -45,10 +47,13 @@ class Image {
         },
       });
 
-      this.createPlayerImageUpload = multer({
+      const createPlayerImageUpload = multer({
         storage: multerCreatedProfileImageStorage,
         limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
       });
+
+      this.createPlayerUploadSingle =
+        createPlayerImageUpload.single(_imageFieldName);
     };
 
     const setupUpdatePlayerImageUpload = () => {
@@ -72,14 +77,61 @@ class Image {
         },
       });
 
-      this.updatePlayerImageUpload = multer({
+      const updatePlayerImageUpload = multer({
         storage: multerUpdatedImageStorage,
         limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
       });
+
+      this.updatePlayerUploadSingle =
+        updatePlayerImageUpload.single(_imageFieldName);
     };
 
     setUpCreatePlayerImageUpload();
     setupUpdatePlayerImageUpload();
+  }
+
+  public createPlayerMw = (req: Request, res: Response, next: NextFunction) => {
+    try {
+      this.createPlayerUploadSingle(req, res, function (err) {
+        if (err instanceof multer.MulterError) {
+          res.status(400).json({ message: "wrong file/field uploaded" });
+        } else if (err instanceof Error) {
+          if (
+            err.name === ERR_DUPLICATE_ ||
+            err.name === ERR_USER_DETAILS_MISSING ||
+            err.name === ERR_ADDRESS_INVALID
+          ) {
+            res.status(400).json({ message: err.message });
+          }
+        }
+        next(err);
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500);
+    }
+  };
+
+  public updatePlayerMw(req: Request, res: Response, next: NextFunction) {
+    try {
+      this.updatePlayerUploadSingle(req, res, function (err) {
+        if (err instanceof multer.MulterError) {
+          res.status(400).json({ message: "wrong file/field uploaded" });
+        } else if (err instanceof Error) {
+          if (
+            err.name === ERR_DUPLICATE_ ||
+            err.name === ERR_USER_DETAILS_MISSING ||
+            err.name === ERR_ADDRESS_INVALID
+          ) {
+            res.status(400).json({ message: err.message });
+          }
+        }
+        next(err);
+      });
+    } catch (e) {
+      console.error(e);
+      return res.status(500);
+    }
   }
 
   private createDirectory = async (dir: string) => {
