@@ -1,13 +1,17 @@
+import { isAddress } from "ethers/lib/utils";
 import { connection } from "../../database/database";
 import {
+  getErr_AddressInvalid,
+  getErr_AddressOrNameMissing,
   getErr_Duplicate,
+  getErr_NoImgFound,
   getErr_NoPfpNonce,
-  getErr_No_X_Found,
+  getErr_NoUserNameFound,
 } from "../../types/error";
 
 import { PlayerRecord } from "../../types/player";
 
-class Players {
+class Profiles {
   constructor() {
     function createPlayersTable() {
       let createPlayersTablePromise = new Promise<void>(function (
@@ -240,7 +244,9 @@ class Players {
     await updatePfpPromise;
   };
 
-  public getImageLocationForAddress = async (userAddress: string) => {
+  public getImageLocationForAddress = async (
+    userAddress: string
+  ): Promise<string> => {
     const getImgForAddressQuery = `
         SELECT
             pfp_location
@@ -257,7 +263,7 @@ class Players {
           [userAddress],
           function (error, results, fields) {
             if (error) reject(error);
-            if (!results.length) reject(getErr_No_X_Found());
+            if (!results.length) reject(getErr_NoImgFound(userAddress));
             resolve(results);
           }
         );
@@ -266,9 +272,52 @@ class Players {
 
     return (await getImgForAddrPromise)[0].pfp_location;
   };
+
+  public getUserNameForAddress = async (
+    userAddress: string
+  ): Promise<string | null> => {
+    const getImgForAddressQuery = `
+        SELECT
+            user_name
+        FROM
+            players
+        WHERE
+            address = ?
+            `;
+
+    const getImgForAddrPromise = new Promise<[{ user_name: string }] | null>(
+      (resolve, reject) => {
+        connection.query(
+          getImgForAddressQuery,
+          [userAddress],
+          function (error, results, fields) {
+            if (error) reject(error);
+            if (!results.length) resolve(null);
+            resolve(results);
+          }
+        );
+      }
+    );
+    const userNameArr = await getImgForAddrPromise;
+    if (userNameArr) return userNameArr[0].user_name;
+    return userNameArr;
+  };
+
+  public validateCreatePlayerFields(
+    userAddress: string,
+    userName: string
+  ): Error | null {
+    if (!userAddress || !userName) {
+      return getErr_AddressOrNameMissing(userAddress, userName);
+    }
+
+    if (!isAddress(userAddress)) return getErr_AddressInvalid(userAddress);
+
+    return null;
+  }
 }
 
-export { Players };
+export { Profiles };
 
 function extractDuplicate(sqlMessage: string) {
   const pattern = /Duplicate entry '(.*?)' for key '(.*?)'/;

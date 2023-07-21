@@ -8,7 +8,7 @@ import {
   authRouter,
 } from "./middleware/authentication/thirdwebAuth";
 import { createServer } from "http";
-// import { Io } from "./controllers/games/tetris/socket/socket";
+
 import { wordleRouter } from "./routes/wordle_routes";
 import { profileRouter } from "./routes/profile_route";
 

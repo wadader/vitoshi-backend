@@ -66,11 +66,21 @@ function getErr_NoPfpNonce(): Error {
 }
 
 const ERR_NAME_NO_IMG = "NO IMG";
-function getErr_No_X_Found(): Error {
-  const noXErr = new Error(`NO IMG FOUND FOR ADDRESS`);
-  noXErr.name = ERR_NAME_NO_IMG;
+function getErr_NoImgFound(_userAddress: string): Error {
+  const noimgErr = new Error(`NO IMG FOUND FOR ADDRESS:${_userAddress}`);
+  noimgErr.name = ERR_NAME_NO_IMG;
 
-  return noXErr;
+  return noimgErr;
+}
+
+const ERR_NAME_NO_USER_NAME = "NO USER NAME";
+function getErr_NoUserNameFound(_userAddress: string): Error {
+  const noUserNameErr = new Error(
+    `NO USER NAME FOUND FOR ADDRESS:${_userAddress}`
+  );
+  noUserNameErr.name = ERR_NAME_NO_USER_NAME;
+
+  return noUserNameErr;
 }
 
 function isHandledError(errName: string) {
@@ -81,6 +91,7 @@ function isHandledError(errName: string) {
     ERR_NAME_ADDRESS_INVALID,
     ERR_NAME_PFP_NONCE,
     ERR_NAME_NO_IMG,
+    ERR_NAME_NO_USER_NAME,
   ];
 
   return handledErrorNames.includes(errName);
@@ -93,11 +104,7 @@ export {
   getErr_AddressMissing,
   getErr_AddressOrNameMissing,
   getErr_NoPfpNonce,
-  getErr_No_X_Found,
-  ERR_NAME_ADDRESS_INVALID,
-  ERR_NAME_DETAILS_MISSING,
-  ERR_NAME_DUPLICATE,
-  ERR_NAME_NO_IMG,
+  getErr_NoImgFound,
+  getErr_NoUserNameFound,
   ERR_NAME_PFP_NONCE,
-  ERR_NAME_USER_ADDRESS_MISSING,
 };
