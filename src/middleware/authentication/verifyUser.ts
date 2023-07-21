@@ -6,7 +6,6 @@ export const verifyUser = async (
   res: Response,
   next: NextFunction
 ) => {
-
   const user = await getUser(req);
 
   if (!user) {
@@ -16,5 +15,6 @@ export const verifyUser = async (
   }
 
   req.body.userAddress = user.address;
+
   next();
 };

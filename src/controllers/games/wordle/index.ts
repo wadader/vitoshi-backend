@@ -236,3 +236,43 @@ export async function getScores(
     res.status(500).json({ message: "error getting wordles scores" });
   }
 }
+
+export async function getHighScoresBetweenDays(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const { startDate, endDate } = req.params;
+    const { limit } = req.query;
+
+    if (!startDate || !endDate)
+      return res.status(400).json({ message: "dates missing" });
+
+    const highScores = await wordle.getScoresInRange(
+      startDate,
+      endDate,
+      Number(limit)
+    );
+
+    res.status(200).json(highScores);
+  } catch (e) {
+    if (e instanceof Error) {
+      const invalidDate =
+        'Invalid date format. Dates should be in the format "YYYY-MM-DD"';
+
+      const endDateNotGreater = "endDate must be greater than startDate";
+
+      if (e.message === invalidDate)
+        return res.status(400).json({
+          message: invalidDate,
+        });
+      if (e.message === endDateNotGreater)
+        return res.status(400).json({
+          message: endDateNotGreater,
+        });
+    }
+    console.error("wordle-getScores-error:", e);
+    res.status(500).json({ message: "error getting wordle scores" });
+  }
+}
