@@ -185,7 +185,7 @@ class Profiles {
       (resolve, reject) => {
         connection.query(getPfpNonceQuery, function (error, results, fields) {
           if (error) reject(error);
-          if (!results.length) {
+          if (!results || !results.length) {
             const noPfpNonceError = getErr_NoPfpNonce();
             reject(noPfpNonceError);
           }
@@ -263,7 +263,7 @@ class Profiles {
           [userAddress],
           function (error, results, fields) {
             if (error) reject(error);
-            if (!results.length) reject(getErr_NoImgFound(userAddress));
+            if (!results || !results.length) reject(getErr_NoImgFound(userAddress));
             resolve(results);
           }
         );
@@ -292,7 +292,7 @@ class Profiles {
           [userAddress],
           function (error, results, fields) {
             if (error) reject(error);
-            if (!results.length) resolve(null);
+            if (!results || !results.length) resolve(null);
             resolve(results);
           }
         );

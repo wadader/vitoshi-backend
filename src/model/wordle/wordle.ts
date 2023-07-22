@@ -105,7 +105,7 @@ class wordleClass {
               if (error) {
                 reject(error);
               }
-              if (results.length) {
+              if (results && results.length) {
                 const numberOfAttempts = results[0].attempts;
                 let correct = true;
                 let resArr: AttemptedWordChar[] = [];

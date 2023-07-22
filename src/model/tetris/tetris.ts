@@ -134,7 +134,7 @@ export class Tetris {
             return;
           }
 
-          if (results.length > 0) {
+          if (results && results.length > 0) {
             const { total_score, play_time } = results[0];
             resolve({ total_score, play_time });
           } else {
