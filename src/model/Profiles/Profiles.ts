@@ -4,9 +4,9 @@ import {
   getErr_AddressInvalid,
   getErr_AddressOrNameMissing,
   getErr_Duplicate,
+  getErr_InvalidUserName,
   getErr_NoImgFound,
   getErr_NoPfpNonce,
-  getErr_NoUserNameFound,
 } from "../../types/error";
 
 import { PlayerRecord } from "../../types/player";
@@ -21,7 +21,7 @@ class Profiles {
         const createPlayersTableQuery = `CREATE TABLE IF NOT EXISTS players (
                     player_id INT AUTO_INCREMENT PRIMARY KEY,
                     address char(42) NOT NULL,
-                    user_name varchar(255),
+                    user_name varchar(32),
                     pfp_location varchar(255),
                     UNIQUE (address),
                     UNIQUE (user_name),
@@ -263,7 +263,8 @@ class Profiles {
           [userAddress],
           function (error, results, fields) {
             if (error) reject(error);
-            if (!results || !results.length) reject(getErr_NoImgFound(userAddress));
+            if (!results || !results.length)
+              reject(getErr_NoImgFound(userAddress));
             resolve(results);
           }
         );
@@ -312,6 +313,10 @@ class Profiles {
     }
 
     if (!isAddress(userAddress)) return getErr_AddressInvalid(userAddress);
+
+    if (userName.length < 4 || userName.length > 20) {
+      return getErr_InvalidUserName(userAddress, userName);
+    }
 
     return null;
   }

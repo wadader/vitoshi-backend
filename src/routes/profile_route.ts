@@ -2,8 +2,8 @@ import express from "express";
 import { pfpMulterMw } from "../middleware/images/images";
 import {
   getImageForAddress,
-  processCreatedImage,
-  processUpdatedImage,
+  resProfileCreated,
+  resProfileUpdated,
 } from "../controllers/profiles/profiles";
 import { verifyUser } from "../middleware/authentication/verifyUser";
 import {
@@ -17,14 +17,14 @@ profileRouter.post(
   "/profile",
   pfpMulterMw,
   verifyUserAndCreateProfile,
-  processCreatedImage
+  resProfileCreated
 );
 
 profileRouter.patch(
   "/profile",
   pfpMulterMw,
   verifyUserAndUpdateProfilePfp,
-  processUpdatedImage
+  resProfileUpdated
 );
 
 profileRouter.get("/pfp", verifyUser, getImageForAddress);

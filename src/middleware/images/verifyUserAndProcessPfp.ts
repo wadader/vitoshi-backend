@@ -2,6 +2,51 @@ import { NextFunction, Request, Response } from "express";
 import { rename, unlink } from "fs/promises";
 import { getUser } from "../authentication/thirdwebAuth";
 import { profiles } from "../../model/init";
+import {
+
+  ERR_NAME_DUPLICATE,
+  ERR_NAME_PFP_NONCE,
+  
+  isHandledError,
+} from "../../types/error";
+import multer from "multer";
+
+const verifyUser = async (req: Request) => {
+  const user = await getUser(req);
+  if (!user) {
+    const savedFile = req.file;
+    if (savedFile) {
+      unlink(savedFile.path)
+        .then(() => {
+          console.log(`${savedFile.path} was deleted as no user authenticated`);
+        })
+        .catch((err) => {
+          console.error("deleting-pfp-unauthenticated err:", err);
+        });
+    }
+  }
+  return user;
+};
+
+const processProfile = async (
+  req: Request,
+  user: NonNullable<Awaited<ReturnType<typeof getUser>>>,
+  functionType: "update" | "create"
+) => {
+  const savedFile = req.file;
+  if (!savedFile) throw "no file";
+  const userAddress = user.address;
+
+  if (functionType === "create") {
+    const userName = req.body.userName;
+    const err = profiles.validateCreatePlayerFields(userAddress, userName);
+    if (err) throw err;
+
+    await createProfile(savedFile, userAddress, userName);
+  } else if (functionType === "update") {
+    await updatePfp(savedFile, userAddress);
+  }
+};
 
 const verifyUserAndProcessProfile = async (
   req: Request,
@@ -9,55 +54,55 @@ const verifyUserAndProcessProfile = async (
   next: NextFunction,
   functionType: "update" | "create"
 ) => {
-  const user = await getUser(req);
+  try {
+    const user = await verifyUser(req);
 
-  const savedFile = req.file;
-  console.log("savedFile:", savedFile);
-  if (!savedFile) {
-    return res.status(400).json({
-      message: "No file attached",
-    });
-  }
-
-  if (!user) {
-    unlink(savedFile.path)
-      .then(() => {
-        console.log(`${savedFile.path} was deleted as no user authenticated`);
-      })
-      .catch((err) => {
-        console.error("deleting-pfp-unauthenticated err:", err);
+    if (!user) {
+      return res.status(401).json({
+        message: "Not signed in.",
       });
+    }
 
-    return res.status(401).json({
-      message: "Not signed in.",
-    });
+    if (!req.file) {
+      return res.status(400).json({
+        message: "No file attached",
+      });
+    }
+
+    await processProfile(req, user, functionType);
+    next();
+  } catch (err) {
+    if (err instanceof multer.MulterError) {
+      res.status(400).json({ message: "wrong file/field uploaded" });
+    } else if (err instanceof Error) {
+      if (err.name === ERR_NAME_PFP_NONCE)
+        res.status(500).json({ message: "try again later" });
+      else if (isHandledError(err.name)) {
+        if (err.name === ERR_NAME_DUPLICATE)
+        return res.status(400).json({ message: "username taken" });
+        res.status(400).json({ message: err.message });
+      }
+    }
   }
-
-  const userAddress = user.address;
-
-  if (functionType === "create") {
-    const userName = req.body.userName;
-    let err = profiles.validateCreatePlayerFields(userAddress, userName);
-    if (err) return next(err);
-    await createProfile(savedFile, userAddress, userName);
-    req.body.userName;
-  } else if (functionType === "update") await updatePfp(savedFile, userAddress);
-  next();
 };
 
 const verifyUserAndCreateProfile = async (
   req: Request,
   res: Response,
   next: NextFunction
-) => {
-  verifyUserAndProcessProfile(req, res, next, "create");
+): Promise<void> => {
+  try {
+    verifyUserAndProcessProfile(req, res, next, "create");
+  } catch (err) {
+    next(err);
+  }
 };
 
 const verifyUserAndUpdateProfilePfp = async (
   req: Request,
   res: Response,
   next: NextFunction
-) => {
+): Promise<void> => {
   verifyUserAndProcessProfile(req, res, next, "update");
 };
 
