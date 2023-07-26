@@ -1,6 +1,6 @@
 interface PlayerRecord {
-  address: string;
-  pfp_location: string;
+  user_address: string;
+  pfp_filename: string;
   user_name: string;
 }
 

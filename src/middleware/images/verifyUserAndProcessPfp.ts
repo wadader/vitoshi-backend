@@ -3,10 +3,8 @@ import { rename, unlink } from "fs/promises";
 import { getUser } from "../authentication/thirdwebAuth";
 import { profiles } from "../../model/init";
 import {
-
   ERR_NAME_DUPLICATE,
   ERR_NAME_PFP_NONCE,
-  
   isHandledError,
 } from "../../types/error";
 import multer from "multer";
@@ -42,7 +40,13 @@ const processProfile = async (
     const err = profiles.validateCreatePlayerFields(userAddress, userName);
     if (err) throw err;
 
-    await createProfile(savedFile, userAddress, userName);
+    const newPfpFilename = await createProfile(
+      savedFile,
+      userAddress,
+      userName
+    );
+
+    req.body.newPfpFilename = newPfpFilename;
   } else if (functionType === "update") {
     await updatePfp(savedFile, userAddress);
   }
@@ -79,7 +83,7 @@ const verifyUserAndProcessProfile = async (
         res.status(500).json({ message: "try again later" });
       else if (isHandledError(err.name)) {
         if (err.name === ERR_NAME_DUPLICATE)
-        return res.status(400).json({ message: "username taken" });
+          return res.status(400).json({ message: "username taken" });
         res.status(400).json({ message: err.message });
       }
     }
@@ -130,14 +134,15 @@ async function createProfile(
   savedFile: Express.Multer.File,
   _userAddress: string,
   userName: string
-) {
+): Promise<string> {
   const currentNonce = await profiles.getPfpNonce();
   // changing the name by adding a nonce to ensure no collissions
   const newFilename = `${savedFile.filename}_${currentNonce}.png`;
   const newPfpLocation = `${savedFile.destination}/${newFilename}`;
   await rename(savedFile.path, newPfpLocation);
-  await profiles.create(_userAddress, newPfpLocation, userName);
+  await profiles.create(_userAddress, newFilename, userName);
   await profiles.incrementPfpNonce();
+  return newFilename;
 }
 
 export { verifyUserAndCreateProfile, verifyUserAndUpdateProfilePfp };

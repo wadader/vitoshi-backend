@@ -20,12 +20,12 @@ class Profiles {
       ) {
         const createPlayersTableQuery = `CREATE TABLE IF NOT EXISTS players (
                     player_id INT AUTO_INCREMENT PRIMARY KEY,
-                    address char(42) NOT NULL,
-                    user_name varchar(32),
-                    pfp_location varchar(255),
-                    UNIQUE (address),
+                    user_address char(42) NOT NULL,
+                    user_name varchar(22),
+                    pfp_filename varchar(255),
+                    UNIQUE (user_address),
                     UNIQUE (user_name),
-                    UNIQUE (pfp_location)
+                    UNIQUE (pfp_filename)
                   )`;
         connection.query(createPlayersTableQuery, async function (err, result) {
           if (err) {
@@ -134,13 +134,13 @@ class Profiles {
 
   create = async (
     _address: string,
-    _pfpLocation: string,
+    _pfpFilename: string,
     _userName: string
   ) => {
     try {
       const playerRecord: PlayerRecord = {
-        address: _address,
-        pfp_location: _pfpLocation,
+        user_address: _address,
+        pfp_filename: _pfpFilename,
         user_name: _userName,
       };
 
@@ -226,9 +226,9 @@ class Profiles {
     UPDATE
       players
     SET
-      pfp_location = ?
+      pfp_filename = ?
     WHERE
-      address = ?
+      user_address = ?
     `;
 
     const updatePfpPromise = new Promise<void>((resolve, rejects) => {
@@ -249,14 +249,14 @@ class Profiles {
   ): Promise<string> => {
     const getImgForAddressQuery = `
         SELECT
-            pfp_location
+            pfp_filename
         FROM
             players
         WHERE
-            address = ?
+            user_address = ?
             `;
 
-    const getImgForAddrPromise = new Promise<[{ pfp_location: string }]>(
+    const getImgForAddrPromise = new Promise<[{ pfp_filename: string }]>(
       (resolve, reject) => {
         connection.query(
           getImgForAddressQuery,
@@ -271,36 +271,36 @@ class Profiles {
       }
     );
 
-    return (await getImgForAddrPromise)[0].pfp_location;
+    return (await getImgForAddrPromise)[0].pfp_filename;
   };
 
-  public getUserNameForAddress = async (
+  public getProfileDetailsAddress = async (
     userAddress: string
-  ): Promise<string | null> => {
+  ): Promise<{ user_name: string; pfp_filename: string } | null> => {
     const getImgForAddressQuery = `
         SELECT
-            user_name
+            user_name,pfp_filename
         FROM
             players
         WHERE
-            address = ?
+            user_address = ?
             `;
 
-    const getImgForAddrPromise = new Promise<[{ user_name: string }] | null>(
-      (resolve, reject) => {
-        connection.query(
-          getImgForAddressQuery,
-          [userAddress],
-          function (error, results, fields) {
-            if (error) reject(error);
-            if (!results || !results.length) resolve(null);
-            resolve(results);
-          }
-        );
-      }
-    );
+    const getImgForAddrPromise = new Promise<
+      [{ user_name: string; pfp_filename: string }] | null
+    >((resolve, reject) => {
+      connection.query(
+        getImgForAddressQuery,
+        [userAddress],
+        function (error, results, fields) {
+          if (error) reject(error);
+          if (!results || !results.length) resolve(null);
+          resolve(results);
+        }
+      );
+    });
     const userNameArr = await getImgForAddrPromise;
-    if (userNameArr) return userNameArr[0].user_name;
+    if (userNameArr) return userNameArr[0];
     return userNameArr;
   };
 

@@ -22,6 +22,7 @@ const ERR_NAME_PFP_NONCE = "PFP_NONCE_ERROR";
 const ERR_NAME_NO_IMG = "NO_IMG";
 const ERR_NAME_NO_USER_NAME = "NO_USER_NAME";
 const ERR_USERNAME_INVALID = "INVALID_USERNAME";
+const ERR_NO_PROFILE = "NO PROFILE FOUND"
 
 function createCustomError(name: string, message: string): Error {
   const err = new Error(message);
@@ -37,10 +38,6 @@ function getErr_AddressOrNameMissing(userAddress: string, userName: string): Err
   return createCustomError(ERR_NAME_DETAILS_MISSING, `userAddress:${userAddress},userName:${userName} - at least 1 missing`);
 }
 
-function getErr_AddressMissing(userAddress: unknown): Error {
-  return createCustomError(ERR_NAME_USER_ADDRESS_MISSING, `userAddress:${userAddress} missing`);
-}
-
 function getErr_AddressInvalid(userAddress: string): Error {
   return createCustomError(ERR_NAME_ADDRESS_INVALID, `userAddress:${userAddress},invalid`);
 }
@@ -53,13 +50,16 @@ function getErr_NoImgFound(userAddress: string): Error {
   return createCustomError(ERR_NAME_NO_IMG, `NO IMG FOUND FOR ADDRESS:${userAddress}`);
 }
 
-function getErr_NoUserNameFound(userAddress: string): Error {
-  return createCustomError(ERR_NAME_NO_USER_NAME, `NO USER NAME FOUND FOR ADDRESS:${userAddress}`);
-}
-
 function getErr_InvalidUserName(userAddress: string, userName: string): Error {
   return createCustomError(ERR_NAME_DUPLICATE, `USERNAME FOR PROFILE CREATION OF ADDRESS:${userAddress} IS --${userName}--, WHILE REQUIREMENTS ARE > 4 AND < 20`);
 }
+
+function getErr_ProfileNotCreated(userAddress: string): Error {
+  return createCustomError(ERR_NO_PROFILE, `NO PROFILE CREATED FOR ${userAddress}`);
+}
+
+
+const profileNotFoundSqlMessage = "Column 'player_id' cannot be null";
 
 function isHandledError(errName: string): boolean {
   const handledErrorNames = [
@@ -71,6 +71,7 @@ function isHandledError(errName: string): boolean {
     ERR_NAME_NO_IMG,
     ERR_NAME_NO_USER_NAME,
     ERR_USERNAME_INVALID,
+    ERR_NO_PROFILE
   ];
 
   return handledErrorNames.includes(errName);
@@ -80,12 +81,13 @@ export {
   isHandledError,
   getErr_Duplicate,
   getErr_AddressInvalid,
-  getErr_AddressMissing,
   getErr_AddressOrNameMissing,
   getErr_NoPfpNonce,
   getErr_NoImgFound,
-  getErr_NoUserNameFound,
   getErr_InvalidUserName,
+  getErr_ProfileNotCreated,
   ERR_NAME_PFP_NONCE,
-  ERR_NAME_DUPLICATE
+  ERR_NAME_DUPLICATE,
+  ERR_NO_PROFILE,
+  profileNotFoundSqlMessage
 };

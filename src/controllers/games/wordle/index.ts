@@ -3,6 +3,8 @@ import { wordle } from "../../../model/wordle/wordle";
 import { CompletedWordleRecord } from "../../../types/wordle";
 import { guessIsValid, isWordArr, words_list } from "./utils";
 import { env_Vars } from "../../../config/config";
+import { error } from "console";
+import { ERR_NO_PROFILE } from "../../../types/error";
 
 export async function startWordle(
   req: Request,
@@ -38,11 +40,18 @@ export async function startWordle(
       gameTimeInSeconds,
     });
     setTimeout(() => {
-      wordle.abandonWordle(createdWordleId, userAddress);
+      wordle.abandonWordle(createdWordleId);
     }, Number(gameTimeInSeconds) * 1000);
     return;
-  } catch (e) {
-    console.error("error startWordle:", e);
+  } catch (err) {
+    console.error("error startWordle:", err);
+    if (err instanceof Error) {
+      if (err.name === ERR_NO_PROFILE)
+        return res
+          .status(400)
+          .json({ message: "no profile created for this address" });
+    }
+
     res.status(500).json({ message: "error starting WordleGame" });
   }
 }
@@ -71,7 +80,7 @@ export async function getAttemptsInPastHours(
       limitPerTimePeriod: env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD,
     });
   } catch (e) {
-    console.error("error startWordle:", e);
+    console.error("getAttemptsInPastHours:", e);
     res.status(500).json({ message: "error starting WordleGame" });
   }
 }
@@ -114,7 +123,6 @@ export async function attemptWord(
     const attemptRes = await wordle.checkGameStatus(
       user_word_arr,
       wordleId,
-      userAddress,
       misplacedLetters,
       correctLetters
     );
@@ -130,7 +138,6 @@ export async function attemptWord(
 
     let update = await wordle.updateWordleRecord(
       wordleId,
-      userAddress,
       attemptRes.user_won === true,
       numberOfAttempts
     );
@@ -161,7 +168,7 @@ export async function attemptWord(
 
     throw "Could Not Update Wordle Record";
   } catch (e) {
-    console.error(e, "Wordle-guess error");
+    console.error("Wordle-guess error:", e);
     res.status(500).json({ status: false, message: "Could Not Continue" });
   }
 }
@@ -180,7 +187,7 @@ export async function abandonGame(
 
     if (!wordle_id || !userAddress)
       return res.status(400).json({ message: "some details missing" });
-    let result = await wordle.abandonWordle(wordle_id, userAddress);
+    let result = await wordle.abandonWordle(wordle_id);
 
     if (!result) return res.status(400).json({ message: "game already ended" });
 

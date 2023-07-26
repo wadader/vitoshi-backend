@@ -1,13 +1,15 @@
-interface WordleRecord {
-  user_address: string;
-  word: string;
-  is_wordle_running: boolean;
-  attempts: number;
-  start_time: number;
-  end_time?: number;
-  play_time?: number;
-  has_user_won?: boolean;
-}
+import { PlayerRecord } from "./player";
+
+// interface WordleResult {
+//   user_address: string;
+//   word: string;
+//   is_wordle_running: boolean;
+//   attempts: number;
+//   start_time: number;
+//   end_time?: number;
+//   play_time?: number;
+//   has_user_won?: boolean;
+// }
 
 interface HighScore {
   user_address: string;
@@ -28,11 +30,13 @@ interface AttemptedWordChar {
   cancelled?: boolean;
 }
 
-interface CompletedWordleRecord {
+interface WordleResultRecord {
   user_address: string;
   attempts: number;
   play_time: BigInt;
 }
+
+type CompletedWordleRecord = WordleResultRecord & PlayerRecord;
 
 type TimeFrame = "daily" | "weekly" | "all";
 
@@ -63,7 +67,7 @@ interface WordleWordInformation {
 }
 
 export type {
-  WordleRecord,
+  WordleResultRecord,
   AttemptedWordChar,
   CompletedWordleRecord,
   TimeFrame,

@@ -27,8 +27,8 @@ app.get("/", (req: Request, res: Response) => {
 
 app.use(express.json());
 
-// const serveImagesMw = expressStatic(join(__dirname, "public"));
-// app.use(serveImagesMw);
+const serveImagesMw = express.static("uploads/imgs/public/user-avatars");
+app.use("/public", serveImagesMw);
 
 export const corsOptions: cors.CorsOptions = {
   origin: `https://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,

@@ -24,9 +24,13 @@ const { authRouter, authMiddleware, getUser } = ThirdwebAuth({
   },
   callbacks: {
     onUser: async (user) => {
-      const userName = await profiles.getUserNameForAddress(user.address);
-      if (userName) {
-        const data = { userName, isProfileCreated: true };
+      const profile = await profiles.getProfileDetailsAddress(user.address);
+      if (profile) {
+        const data = {
+          userName: profile.user_name,
+          pfpFilename: profile.pfp_filename,
+          isProfileCreated: true,
+        };
         return data;
       }
     },
