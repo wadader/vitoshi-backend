@@ -10,6 +10,7 @@ import {
 } from "../../types/error";
 
 import { PlayerRecord } from "../../types/player";
+import { userAvatarsDir } from "../../middleware/images/images";
 
 class Profiles {
   constructor() {
@@ -221,7 +222,7 @@ class Profiles {
     return await incrementPfpNoncePromise;
   };
 
-  updatePfp = async (_address: string, _newPfpLocation: string) => {
+  updatePfp = async (_address: string, _newPfpFilename: string) => {
     const updateImageQuery = `
     UPDATE
       players
@@ -234,7 +235,7 @@ class Profiles {
     const updatePfpPromise = new Promise<void>((resolve, rejects) => {
       connection.query(
         updateImageQuery,
-        [_newPfpLocation, _address],
+        [_newPfpFilename, _address],
         function (err, results) {
           if (err) rejects(err);
           else resolve(results);
@@ -271,7 +272,8 @@ class Profiles {
       }
     );
 
-    return (await getImgForAddrPromise)[0].pfp_filename;
+    const previousFilename = (await getImgForAddrPromise)[0].pfp_filename;
+    return `${userAvatarsDir}/${previousFilename}`;
   };
 
   public getProfileDetailsAddress = async (

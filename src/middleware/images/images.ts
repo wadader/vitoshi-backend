@@ -25,7 +25,7 @@ class Image {
   public pfpMulterMw: RequestHandler;
 }
 
-const userAvatarsDir = join(
+export const userAvatarsDir = join(
   process.cwd() + "/uploads/imgs/public/user-avatars"
 );
 export const imageFieldName = "pfp_image";

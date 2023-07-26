@@ -121,12 +121,12 @@ async function updatePfp(savedFile: Express.Multer.File, _userAddress: string) {
   );
   try {
     await unlink(oldPfpLocation);
-    console.log(`${oldPfpLocation} previous pfp for ${_userAddress} deleted`);
+    console.log(`previous pfp:${oldPfpLocation}for ${_userAddress} deleted`);
   } catch (err) {
     throw err;
   }
 
-  await profiles.updatePfp(_userAddress, newPfpLocation);
+  await profiles.updatePfp(_userAddress, newFilename);
   await profiles.incrementPfpNonce();
 }
 
