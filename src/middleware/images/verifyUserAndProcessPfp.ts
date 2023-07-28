@@ -7,7 +7,6 @@ import {
   ERR_NAME_PFP_NONCE,
   isHandledError,
 } from "../../types/error";
-import multer from "multer";
 
 const verifyUser = async (req: Request) => {
   const user = await getUser(req);
@@ -76,9 +75,7 @@ const verifyUserAndProcessProfile = async (
     await processProfile(req, user, functionType);
     next();
   } catch (err) {
-    if (err instanceof multer.MulterError) {
-      res.status(400).json({ message: "wrong file/field uploaded" });
-    } else if (err instanceof Error) {
+    if (err instanceof Error) {
       if (err.name === ERR_NAME_PFP_NONCE)
         res.status(500).json({ message: "try again later" });
       else if (isHandledError(err.name)) {
@@ -111,9 +108,8 @@ const verifyUserAndUpdateProfilePfp = async (
 };
 
 async function updatePfp(savedFile: Express.Multer.File, _userAddress: string) {
-  const currentNonce = await profiles.getPfpNonce();
   // changing the name by adding a nonce to ensure no collissions
-  const newFilename = `${savedFile.filename}_${currentNonce}.png`;
+  const newFilename = `${_userAddress}_${Date.now()}.png`;
   const newPfpLocation = `${savedFile.destination}/${newFilename}`;
   await rename(savedFile.path, newPfpLocation);
   const oldPfpLocation = await profiles.getImageLocationForAddress(
@@ -127,7 +123,6 @@ async function updatePfp(savedFile: Express.Multer.File, _userAddress: string) {
   }
 
   await profiles.updatePfp(_userAddress, newFilename);
-  await profiles.incrementPfpNonce();
 }
 
 async function createProfile(
@@ -135,14 +130,13 @@ async function createProfile(
   _userAddress: string,
   userName: string
 ): Promise<string> {
-  const currentNonce = await profiles.getPfpNonce();
   // changing the name by adding a nonce to ensure no collissions
-  const newFilename = `${savedFile.filename}_${currentNonce}.png`;
+  const newFilename = `${_userAddress}_${Date.now()}.png`;
   const newPfpLocation = `${savedFile.destination}/${newFilename}`;
   await rename(savedFile.path, newPfpLocation);
   await profiles.create(_userAddress, newFilename, userName);
-  await profiles.incrementPfpNonce();
   return newFilename;
 }
+
 
 export { verifyUserAndCreateProfile, verifyUserAndUpdateProfilePfp };

@@ -4,7 +4,7 @@ import {
   WheresVitoshiGuessReq,
   CompletedWheresVitoshiRecord,
 } from "../../../types/wheresVitoshi";
-import { Img } from "./Image";
+import { Img } from "./wvImage";
 
 class wheresVitoshiClass {
   constructor() {

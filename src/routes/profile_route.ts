@@ -1,5 +1,4 @@
-import express from "express";
-import { pfpMulterMw } from "../middleware/images/images";
+import express, { Request, Response } from "express";
 import {
   resProfileCreated,
   resProfileUpdated,
@@ -8,19 +7,20 @@ import {
   verifyUserAndCreateProfile,
   verifyUserAndUpdateProfilePfp,
 } from "../middleware/images/verifyUserAndProcessPfp";
+import { pfpMiddleware } from "../middleware/images/images";
 
 const profileRouter = express.Router();
 
 profileRouter.post(
   "/profile",
-  pfpMulterMw,
+  pfpMiddleware,
   verifyUserAndCreateProfile,
   resProfileCreated
 );
 
 profileRouter.patch(
   "/profile",
-  pfpMulterMw,
+  pfpMiddleware,
   verifyUserAndUpdateProfilePfp,
   resProfileUpdated
 );
