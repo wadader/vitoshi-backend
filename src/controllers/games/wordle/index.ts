@@ -225,7 +225,7 @@ export async function getScores(
 
         return {
           ...withFilename,
-          pfpFilename: image.getFilenameFromLocation(pfp_location),
+          pfp_filename: image.getFilenameFromLocation(pfp_location),
         };
       });
 
@@ -243,7 +243,7 @@ export async function getScores(
 
         return {
           ...withFilename,
-          pfpFilename: image.getFilenameFromLocation(pfp_location),
+          pfp_filename: image.getFilenameFromLocation(pfp_location),
         };
       });
     }

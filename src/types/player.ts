@@ -8,7 +8,7 @@ interface ProfileRecordWithLocation extends ProfileRecordBase {
 }
 
 interface ProfileRecordWitFilename {
-  pfpFilename: string;
+  pfp_filename: string;
 }
 
 export type { ProfileRecordWithLocation, ProfileRecordWitFilename };
