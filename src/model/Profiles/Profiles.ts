@@ -9,7 +9,7 @@ import {
   getErr_NoPfpNonce,
 } from "../../types/error";
 
-import { ProfileRecord } from "../../types/player";
+import { ProfileRecordWithLocation } from "../../types/player";
 import { image } from "../../middleware/images/images";
 
 class Profiles {
@@ -58,7 +58,7 @@ class Profiles {
     _pfpLocation: string
   ) => {
     try {
-      const playerRecord: ProfileRecord = {
+      const playerRecord: ProfileRecordWithLocation = {
         user_address: _address,
         pfp_location: _pfpLocation,
         user_name: _userName,

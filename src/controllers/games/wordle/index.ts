@@ -1,10 +1,14 @@
 import { NextFunction, Request, Response } from "express";
 import { wordle } from "../../../model/wordle/wordle";
-import { CompletedWordleRecord } from "../../../types/wordle";
+import {
+  CompletedWordleRecord,
+  CompletedWordleWithFilename,
+} from "../../../types/wordle";
 import { guessIsValid, isWordArr, words_list } from "./utils";
 import { env_Vars } from "../../../config/config";
 import { error } from "console";
 import { ERR_NO_PROFILE } from "../../../types/error";
+import { image } from "../../../middleware/images/images";
 
 export async function startWordle(
   req: Request,
@@ -215,25 +219,44 @@ export async function getScores(
       timeFrame
     );
 
-    let userGames: CompletedWordleRecord[] = [];
+    const completedGamesWithFilename: CompletedWordleWithFilename[] =
+      completedGames.map((completedGame) => {
+        const { pfp_location, ...withFilename } = completedGame;
+
+        return {
+          ...withFilename,
+          pfpFilename: image.getFilenameFromLocation(pfp_location),
+        };
+      });
+
+    let userGamesWithFilename: CompletedWordleWithFilename[] = [];
 
     // If userAddress is provided, retrieve the filtered records
     if (userAddress) {
-      userGames = await wordle.getCompletedGamesByUserAddress(
+      const userGames = await wordle.getCompletedGamesByUserAddress(
         userAddress,
         timeFrame
       );
+
+      userGamesWithFilename = userGames.map((userGame) => {
+        const { pfp_location, ...withFilename } = userGame;
+
+        return {
+          ...withFilename,
+          pfpFilename: image.getFilenameFromLocation(pfp_location),
+        };
+      });
     }
 
     // Create the response object with both arrays
     const response = userAddress
       ? {
-          allRecords: completedGames,
-          userRecords: userGames,
+          allRecords: completedGamesWithFilename,
+          userRecords: userGamesWithFilename,
           userCount: user_count.user_count,
         }
       : {
-          allRecords: completedGames,
+          allRecords: completedGamesWithFilename,
           userCount: user_count.user_count,
         };
 

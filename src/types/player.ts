@@ -1,7 +1,14 @@
-interface ProfileRecord {
+interface ProfileRecordBase {
   user_address: string;
-  pfp_location: string;
   user_name: string;
 }
 
-export type { ProfileRecord  };
+interface ProfileRecordWithLocation extends ProfileRecordBase {
+  pfp_location: string;
+}
+
+interface ProfileRecordWitFilename {
+  pfpFilename: string;
+}
+
+export type { ProfileRecordWithLocation, ProfileRecordWitFilename };
