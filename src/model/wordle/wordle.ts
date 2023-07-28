@@ -257,7 +257,7 @@ class wordleClass {
             w.play_time, 
             w.attempts,
             p.user_name,
-            p.pfp_filename,
+            p.pfp_location,
             p.user_address
           FROM
             wordles w
@@ -314,7 +314,7 @@ class wordleClass {
         w.play_time, 
         w.attempts,
         p.user_name,
-        p.pfp_filename,
+        p.pfp_location,
         p.user_address
       FROM
         wordles w

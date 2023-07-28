@@ -3,6 +3,7 @@ import { PrivateKeyWallet } from "@thirdweb-dev/auth/evm";
 import { env_Vars } from "../../config/config";
 import { Login } from "../../model/login";
 import { profiles } from "../../model/init";
+import { image } from "../images/images";
 
 const logins = new Login();
 
@@ -28,7 +29,7 @@ const { authRouter, authMiddleware, getUser } = ThirdwebAuth({
       if (profile) {
         const data = {
           userName: profile.user_name,
-          pfpFilename: profile.pfp_filename,
+          pfpFilename: image.getFilenameFromLocation(profile.pfp_location),
           isProfileCreated: true,
         };
         return data;

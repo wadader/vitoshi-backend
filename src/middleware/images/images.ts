@@ -4,18 +4,24 @@ import { NextFunction, Request, RequestHandler, Response } from "express";
 
 import { extname, join } from "path";
 import { ERR_NAME_INVALID_FILE } from "../../types/error";
+import sharp from "sharp";
+
+const userAvatarsDirInit = join(
+  process.cwd() + "/uploads/imgs/public/user-avatars"
+);
 
 const FILE_SIZE = {
-  TWO_MB: {
-    bytes: 2000000,
-    name: "TWO MB",
+  FIVE_MB: {
+    bytes: 5000000,
+    name: "THREE MB",
   },
 } as const;
 
-const MAX_IMAGE_SIZE = FILE_SIZE.TWO_MB;
+const MAX_IMAGE_SIZE = FILE_SIZE.FIVE_MB;
 
 class Image {
   constructor(_userAvatarsDir: string, _imageFieldName: string) {
+    this.userAvatarsDir = _userAvatarsDir;
     this.createDirectory(_userAvatarsDir);
 
     const checkFileType = function (
@@ -45,8 +51,10 @@ class Image {
       }
     };
 
+    const memoryStorage = multer.memoryStorage();
     const pfpMulter = multer({
-      dest: _userAvatarsDir,
+      // dest: _userAvatarsDir,
+      storage: memoryStorage,
       limits: {
         fileSize: MAX_IMAGE_SIZE.bytes,
       },
@@ -67,17 +75,40 @@ class Image {
   };
 
   public pfpMulterMw: RequestHandler;
+
+  saveImageAndGetLocation = async (
+    file: Express.Multer.File,
+    _userAddress: string
+  ): Promise<string> => {
+    const newFilename = `${_userAddress}_${Date.now()}.jpeg`;
+    const pfpLocation = `${this.userAvatarsDir}/${newFilename}`;
+
+    await sharp(file.buffer)
+      .resize(300, 300)
+      .toFormat("jpeg", { mozjpeg: true })
+      .toFile(pfpLocation);
+    return pfpLocation;
+  };
+
+  getFilenameFromLocation = (pfpLocation: string) => {
+    if (!pfpLocation.startsWith(this.userAvatarsDir)) {
+      throw new Error(
+        "Invalid pfpLocation: does not start with userAvatarsDir"
+      );
+    }
+    const filename = pfpLocation.slice(this.userAvatarsDir.length + 1);
+
+    return filename;
+  };
+
+  private userAvatarsDir: string;
 }
 
-export const userAvatarsDir = join(
-  process.cwd() + "/uploads/imgs/public/user-avatars"
-);
 const imageFieldName = "pfp_image";
-const image = new Image(userAvatarsDir, imageFieldName);
-const pfpMulterMw = image.pfpMulterMw;
+const image = new Image(userAvatarsDirInit, imageFieldName);
 
 function pfpMiddleware(req: Request, res: Response, next: NextFunction) {
-  pfpMulterMw(req, res, function (err) {
+  image.pfpMulterMw(req, res, function (err) {
     if (!err) return next();
     if (err.name === ERR_NAME_INVALID_FILE)
       return res.status(400).json({ message: "invalid file name or type" });
@@ -87,4 +118,4 @@ function pfpMiddleware(req: Request, res: Response, next: NextFunction) {
   });
 }
 
-export { pfpMulterMw, pfpMiddleware };
+export { image, pfpMiddleware };

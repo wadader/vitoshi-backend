@@ -1,7 +1,7 @@
-interface PlayerRecord {
+interface ProfileRecord {
   user_address: string;
-  pfp_filename: string;
+  pfp_location: string;
   user_name: string;
 }
 
-export type { PlayerRecord };
+export type { ProfileRecord  };

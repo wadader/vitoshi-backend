@@ -1,4 +1,4 @@
-import { PlayerRecord } from "./player";
+import { ProfileRecord } from "./player";
 
 // interface WordleResult {
 //   user_address: string;
@@ -36,7 +36,7 @@ interface WordleResultRecord {
   play_time: BigInt;
 }
 
-type CompletedWordleRecord = WordleResultRecord & PlayerRecord;
+type CompletedWordleRecord = WordleResultRecord & ProfileRecord;
 
 type TimeFrame = "daily" | "weekly" | "all";
 

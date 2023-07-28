@@ -7,6 +7,7 @@ import {
   ERR_NAME_PFP_NONCE,
   isHandledError,
 } from "../../types/error";
+import { image } from "./images";
 
 const verifyUser = async (req: Request) => {
   const user = await getUser(req);
@@ -30,6 +31,7 @@ const processProfile = async (
   user: NonNullable<Awaited<ReturnType<typeof getUser>>>,
   functionType: "update" | "create"
 ) => {
+  let newPfpLocation: string = "";
   const savedFile = req.file;
   if (!savedFile) throw "no file";
   const userAddress = user.address;
@@ -39,16 +41,11 @@ const processProfile = async (
     const err = profiles.validateCreatePlayerFields(userAddress, userName);
     if (err) throw err;
 
-    const newPfpFilename = await createProfile(
-      savedFile,
-      userAddress,
-      userName
-    );
-
-    req.body.newPfpFilename = newPfpFilename;
+    newPfpLocation = await createProfile(savedFile, userAddress, userName);
   } else if (functionType === "update") {
-    await updatePfp(savedFile, userAddress);
+    newPfpLocation = await updatePfp(savedFile, userAddress);
   }
+  req.body.pfpLocation = newPfpLocation;
 };
 
 const verifyUserAndProcessProfile = async (
@@ -107,11 +104,15 @@ const verifyUserAndUpdateProfilePfp = async (
   verifyUserAndProcessProfile(req, res, next, "update");
 };
 
-async function updatePfp(savedFile: Express.Multer.File, _userAddress: string) {
-  // changing the name by adding a nonce to ensure no collissions
-  const newFilename = `${_userAddress}_${Date.now()}.png`;
-  const newPfpLocation = `${savedFile.destination}/${newFilename}`;
-  await rename(savedFile.path, newPfpLocation);
+async function updatePfp(
+  savedFile: Express.Multer.File,
+  _userAddress: string
+): Promise<string> {
+  const newPfpLocation = await image.saveImageAndGetLocation(
+    savedFile,
+    _userAddress
+  );
+
   const oldPfpLocation = await profiles.getImageLocationForAddress(
     _userAddress
   );
@@ -122,7 +123,9 @@ async function updatePfp(savedFile: Express.Multer.File, _userAddress: string) {
     throw err;
   }
 
-  await profiles.updatePfp(_userAddress, newFilename);
+  await profiles.updatePfp(_userAddress, newPfpLocation);
+
+  return newPfpLocation;
 }
 
 async function createProfile(
@@ -130,13 +133,12 @@ async function createProfile(
   _userAddress: string,
   userName: string
 ): Promise<string> {
-  // changing the name by adding a nonce to ensure no collissions
-  const newFilename = `${_userAddress}_${Date.now()}.png`;
-  const newPfpLocation = `${savedFile.destination}/${newFilename}`;
-  await rename(savedFile.path, newPfpLocation);
-  await profiles.create(_userAddress, newFilename, userName);
-  return newFilename;
+  const pfpLocation = await image.saveImageAndGetLocation(
+    savedFile,
+    _userAddress
+  );
+  await profiles.create(_userAddress, userName, pfpLocation);
+  return pfpLocation;
 }
-
 
 export { verifyUserAndCreateProfile, verifyUserAndUpdateProfilePfp };
