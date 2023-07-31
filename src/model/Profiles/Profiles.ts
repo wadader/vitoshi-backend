@@ -10,7 +10,6 @@ import {
 } from "../../types/error";
 
 import { ProfileRecordWithLocation } from "../../types/player";
-import { image } from "../../middleware/images/images";
 
 class Profiles {
   constructor() {
@@ -22,8 +21,8 @@ class Profiles {
         const createPlayersTableQuery = `CREATE TABLE IF NOT EXISTS players (
                     player_id INT AUTO_INCREMENT PRIMARY KEY,
                     user_address char(42) NOT NULL,
-                    user_name varchar(22),
-                    pfp_location varchar(255),
+                    user_name varchar(22) NOT NULL,
+                    pfp_location varchar(255) NOT NULL,
                     UNIQUE (user_address),
                     UNIQUE (user_name),
                     UNIQUE (pfp_location)
@@ -146,7 +145,11 @@ class Profiles {
 
   public getProfileDetailsAddress = async (
     userAddress: string
-  ): Promise<{ user_name: string; pfp_location: string } | null> => {
+  ): Promise<
+    | { user_name: string; pfp_location: string }
+    | { user_name: null; pfp_location: null }
+    | null
+  > => {
     const getProfileForAddressQ = `
         SELECT
             user_name,pfp_location

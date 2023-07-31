@@ -25,8 +25,6 @@ profileRouter.patch(
   resProfileUpdated
 );
 
-// profileRouter.get("/pfp", verifyUser, getImageForAddress);
-
 profileRouter.get("/test", (req, res, next) => {
   res.send("hit");
 });

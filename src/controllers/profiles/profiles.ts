@@ -7,8 +7,6 @@ const resProfileCreated = async (
   next: NextFunction
 ) => {
   try {
-    console.log("created image file:", req.file);
-
     const pfpFilename: string = image.getFilenameFromLocation(
       req.body.pfpLocation
     );
@@ -43,26 +41,4 @@ const resProfileUpdated = async (
     console.error("resProfileUpdated-err:", err);
   }
 };
-
-// const getImageForAddress = async (
-//   req: Request,
-//   res: Response,
-//   next: NextFunction
-// ) => {
-//   try {
-//     // * we are using a body in what looks like a get req because our auth middleware attaches address to the body
-//     const userAddress = req.body.userAddress;
-
-//     if (!userAddress)
-//       return res.status(401).send({ error: "Not authenticated" });
-
-//     const pfpLocation = await profiles.getImageLocationForAddress(userAddress);
-
-//     res.sendFile(pfpLocation);
-//   } catch (err) {
-//     console.error("getImageForAddress:-err", err);
-//     res.status(500).send({ error: "Internal server error" });
-//   }
-// };
-
 export { resProfileCreated, resProfileUpdated };

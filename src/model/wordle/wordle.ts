@@ -424,34 +424,6 @@ class wordleClass {
     return highScores;
   };
 
-  howManyGamesInThePast_X_Hours = async (
-    userAddress: string,
-    X_hours: number
-  ): Promise<number> => {
-    if (!Number.isInteger(X_hours) || X_hours < 0) {
-      throw new Error("X_hours must be a non-negative integer.");
-    }
-
-    const startTimesArr = await this.getStartTimesByUserAddress(userAddress);
-    const pastTime: Date = new Date(
-      new Date().getTime() - X_hours * 60 * 60 * 1000
-    );
-
-    const count: number = startTimesArr.reduce(
-      (acc: number, game: { start_time: BigInt }) => {
-        const startTime: Date = new Date(Number(game.start_time));
-        if (startTime >= pastTime) {
-          return acc + 1;
-        } else {
-          return acc;
-        }
-      },
-      0
-    );
-
-    return count;
-  };
-
   protected getWordByWordleId(wordle_id: number): Promise<string> {
     return new Promise((resolve, reject) => {
       const query = `SELECT word FROM wordles WHERE wordle_id = ?`;
@@ -568,18 +540,20 @@ class wordleClass {
     return wordInfo;
   }
 
-  protected async getStartTimesByUserAddress(userAddress: string) {
-    const getCompletedGamesPromise = new Promise<{ start_time: BigInt }[]>(
+  async getGamesPlayedToday(userAddress: string): Promise<number> {
+    const dailyTimeCondition = this.getTimeCondition("daily");
+    const getCompletedGamesPromise = new Promise<{ game_count: number }[]>(
       function (resolve, reject) {
         const getCompletedGamesQuery = `
         SELECT
-          start_time
+          COUNT(*) as game_count
         FROM
           wordles w
         INNER JOIN
           players p on w.player_id = p.player_id
         WHERE
           p.user_address = ?
+          ${dailyTimeCondition}
       `;
 
         connection.query(
@@ -589,14 +563,14 @@ class wordleClass {
             if (err) {
               reject(err);
             } else {
-              resolve(result);
+              if (result && result.length) resolve(result);
             }
           }
         );
       }
     );
 
-    return getCompletedGamesPromise;
+    return (await getCompletedGamesPromise)[0].game_count;
   }
 
   async abandonWordle(

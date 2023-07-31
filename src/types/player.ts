@@ -11,4 +11,10 @@ interface ProfileRecordWitFilename {
   pfp_filename: string;
 }
 
-export type { ProfileRecordWithLocation, ProfileRecordWitFilename };
+type ProfileFunction = "update" | "create";
+
+export type {
+  ProfileRecordWithLocation,
+  ProfileRecordWitFilename,
+  ProfileFunction,
+};

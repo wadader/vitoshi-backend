@@ -26,7 +26,7 @@ const { authRouter, authMiddleware, getUser } = ThirdwebAuth({
   callbacks: {
     onUser: async (user) => {
       const profile = await profiles.getProfileDetailsAddress(user.address);
-      if (profile) {
+      if (profile && profile.user_name) {
         const data = {
           userName: profile.user_name,
           pfpFilename: image.getFilenameFromLocation(profile.pfp_location),

@@ -18,10 +18,7 @@ export async function startWordle(
   try {
     const userAddress: string = req.body.userAddress;
 
-    const gamesInPast = await wordle.howManyGamesInThePast_X_Hours(
-      userAddress,
-      env_Vars.Game.WORLDE_TIME_PERIOD_IN_HOURS
-    );
+    const gamesInPast = await wordle.getGamesPlayedToday(userAddress);
     if (gamesInPast > env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD)
       return res
         .status(400)
@@ -60,11 +57,7 @@ export async function startWordle(
   }
 }
 
-export async function getAttemptsInPastHours(
-  req: Request,
-  res: Response,
-  next: NextFunction
-) {
+export async function getGamesPlayedToday(req: Request, res: Response) {
   try {
     const userAddress = req.body.userAddress;
 
@@ -74,13 +67,12 @@ export async function getAttemptsInPastHours(
         .json({ message: "user address malformed or not provided" });
     }
 
-    const gamesInPast = await wordle.howManyGamesInThePast_X_Hours(
-      String(userAddress),
-      env_Vars.Game.WORLDE_TIME_PERIOD_IN_HOURS
+    const gamesPlayedToday = await wordle.getGamesPlayedToday(
+      String(userAddress)
     );
 
     return res.status(200).json({
-      gamesInPast,
+      gamesPlayedToday,
       limitPerTimePeriod: env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD,
     });
   } catch (e) {

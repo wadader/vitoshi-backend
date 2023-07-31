@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { rename, unlink } from "fs/promises";
+import { unlink } from "fs/promises";
 import { getUser } from "../authentication/thirdwebAuth";
 import { profiles } from "../../model/init";
 import {
@@ -8,6 +8,7 @@ import {
   isHandledError,
 } from "../../types/error";
 import { image } from "./images";
+import { ProfileFunction } from "../../types/player";
 
 const verifyUser = async (req: Request) => {
   const user = await getUser(req);
@@ -29,30 +30,49 @@ const verifyUser = async (req: Request) => {
 const processProfile = async (
   req: Request,
   user: NonNullable<Awaited<ReturnType<typeof getUser>>>,
-  functionType: "update" | "create"
+  functionType: ProfileFunction
 ) => {
-  let newPfpLocation: string = "";
   const savedFile = req.file;
-  if (!savedFile) throw "no file";
+  if (!savedFile) throw new Error("No file provided");
+
   const userAddress = user.address;
 
-  if (functionType === "create") {
-    const userName = req.body.userName;
-    const err = profiles.validateCreatePlayerFields(userAddress, userName);
-    if (err) throw err;
+  let newPfpLocation: string = "";
 
-    newPfpLocation = await createProfile(savedFile, userAddress, userName);
-  } else if (functionType === "update") {
-    newPfpLocation = await updatePfp(savedFile, userAddress);
+  switch (functionType) {
+    case "create":
+      const userNameForCreate = validateAndSetUserName(req, userAddress);
+
+      newPfpLocation = await createProfile(
+        savedFile,
+        userAddress,
+        userNameForCreate
+      );
+      break;
+
+    case "update":
+      newPfpLocation = await updatePfp(savedFile, userAddress);
+      break;
+
+    default:
+      throw new Error(`Invalid functionType provided: ${functionType}`);
   }
+
   req.body.pfpLocation = newPfpLocation;
+};
+
+const validateAndSetUserName = (req: Request, userAddress: string) => {
+  const userName = req.body.userName;
+  const err = profiles.validateCreatePlayerFields(userAddress, userName);
+  if (err) throw err;
+  return userName;
 };
 
 const verifyUserAndProcessProfile = async (
   req: Request,
   res: Response,
   next: NextFunction,
-  functionType: "update" | "create"
+  functionType: ProfileFunction
 ) => {
   try {
     const user = await verifyUser(req);
@@ -84,25 +104,22 @@ const verifyUserAndProcessProfile = async (
   }
 };
 
-const verifyUserAndCreateProfile = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  try {
-    verifyUserAndProcessProfile(req, res, next, "create");
-  } catch (err) {
-    next(err);
-  }
+const makeProfileHandler = (action: ProfileFunction) => {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      verifyUserAndProcessProfile(req, res, next, action);
+    } catch (err) {
+      next(err);
+    }
+  };
 };
 
-const verifyUserAndUpdateProfilePfp = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> => {
-  verifyUserAndProcessProfile(req, res, next, "update");
-};
+const verifyUserAndCreateProfile = makeProfileHandler("create");
+const verifyUserAndUpdateProfilePfp = makeProfileHandler("update");
 
 async function updatePfp(
   savedFile: Express.Multer.File,
