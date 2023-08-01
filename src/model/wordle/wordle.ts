@@ -747,7 +747,7 @@ class wordleClass {
 
   protected OrderBySqlString = `
 ORDER BY
-  normalized_score, play_time ASC, attempts ASC`;
+  normalized_score DESC, play_time ASC, attempts ASC`;
 }
 
 export const wordle = new wordleClass();
