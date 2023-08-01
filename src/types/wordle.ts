@@ -1,4 +1,4 @@
-import { ProfileRecordWitFilename, ProfileRecordWithLocation } from "./player";
+import { ProfileRecordWithFilename, ProfileRecordWithLocation } from "./player";
 
 // interface WordleResult {
 //   user_address: string;
@@ -30,16 +30,23 @@ interface AttemptedWordChar {
   cancelled?: boolean;
 }
 
-interface WordleResultRecord {
-  user_address: string;
+interface WordleResultBase {
   attempts: number;
   play_time: BigInt;
 }
 
+interface WordleResultRecord extends WordleResultBase {
+  normalized_score: number;
+}
+
+interface WordleResultNormalized extends WordleResultBase {
+  score: string;
+}
+
 type CompletedWordleRecord = WordleResultRecord & ProfileRecordWithLocation;
 
-type CompletedWordleWithFilename = WordleResultRecord &
-  ProfileRecordWitFilename;
+type CompletedWordle = WordleResultNormalized &
+  ProfileRecordWithFilename & {};
 
 type TimeFrame = "daily" | "weekly" | "all";
 
@@ -73,7 +80,7 @@ export type {
   WordleResultRecord,
   AttemptedWordChar,
   CompletedWordleRecord,
-  CompletedWordleWithFilename,
+  CompletedWordle as CompletedWordleWithFilename,
   TimeFrame,
   GameStatus,
   AttemptedWord,

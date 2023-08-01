@@ -1,12 +1,8 @@
 import { NextFunction, Request, Response } from "express";
 import { wordle } from "../../../model/wordle/wordle";
-import {
-  CompletedWordleRecord,
-  CompletedWordleWithFilename,
-} from "../../../types/wordle";
+import { CompletedWordleWithFilename } from "../../../types/wordle";
 import { guessIsValid, isWordArr, words_list } from "./utils";
 import { env_Vars } from "../../../config/config";
-import { error } from "console";
 import { ERR_NO_PROFILE } from "../../../types/error";
 import { image } from "../../../middleware/images/images";
 
@@ -18,7 +14,7 @@ export async function startWordle(
   try {
     const userAddress: string = req.body.userAddress;
 
-    const gamesInPast = await wordle.getGamesPlayedToday(userAddress);
+    const gamesInPast = await wordle.getTimesGamePlayedToday(userAddress);
     if (gamesInPast > env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD)
       return res
         .status(400)
@@ -67,7 +63,7 @@ export async function getGamesPlayedToday(req: Request, res: Response) {
         .json({ message: "user address malformed or not provided" });
     }
 
-    const gamesPlayedToday = await wordle.getGamesPlayedToday(
+    const gamesPlayedToday = await wordle.getTimesGamePlayedToday(
       String(userAddress)
     );
 
@@ -90,7 +86,6 @@ export async function attemptWord(
     const user_word_arr = req.body.user_word_arr;
     const attemptedWord = req.body.word as string;
     const wordleId = Number(req.body.wordleId);
-    const userAddress = req.body.userAddress;
 
     if (
       !user_word_arr ||
@@ -207,7 +202,7 @@ export async function getScores(
     // Get the userAddress from the query parameters
     const userAddress = req.query.userAddress as string;
 
-    const [completedGames, user_count] = await wordle.getAllCompletedGames(
+    const [completedGames, user_count] = await wordle.getCompletedGames(
       timeFrame
     );
 
@@ -217,6 +212,7 @@ export async function getScores(
 
         return {
           ...withFilename,
+          score: completedGame.normalized_score.toFixed(0),
           pfp_filename: image.getFilenameFromLocation(pfp_location),
         };
       });
@@ -234,6 +230,8 @@ export async function getScores(
         const { pfp_location, ...withFilename } = userGame;
 
         return {
+          score: userGame.normalized_score.toFixed(0),
+
           ...withFilename,
           pfp_filename: image.getFilenameFromLocation(pfp_location),
         };

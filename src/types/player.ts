@@ -7,7 +7,7 @@ interface ProfileRecordWithLocation extends ProfileRecordBase {
   pfp_location: string;
 }
 
-interface ProfileRecordWitFilename {
+interface ProfileRecordWithFilename {
   pfp_filename: string;
 }
 
@@ -15,6 +15,6 @@ type ProfileFunction = "update" | "create";
 
 export type {
   ProfileRecordWithLocation,
-  ProfileRecordWitFilename,
+  ProfileRecordWithFilename,
   ProfileFunction,
 };
