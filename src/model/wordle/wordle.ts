@@ -278,8 +278,7 @@ class wordleClass {
         const getDidPass = `
             ${this.completedGames_SqlString}
             ${timeCondition}
-          ORDER BY
-            play_time ASC, attempts ASC
+       ${this.OrderBySqlString}
           `;
 
         connection.query(getDidPass, function (err, result) {
@@ -322,8 +321,7 @@ class wordleClass {
         const getCompletedGamesQuery = `
           ${this.completedGames_SqlString} AND user_address = ?
             ${timeCondition}
-          ORDER BY
-            play_time ASC, attempts ASC
+        ${this.OrderBySqlString}
         `;
 
         connection.query(
@@ -373,7 +371,7 @@ class wordleClass {
 
     const getGamesQuery = `
     SELECT
-      p.user_address, w.word, w.has_user_won, w.start_time, w.play_time, w.attempts
+      p.user_address, w.word, w.has_user_won, w.start_time, w.play_time, w.attempts, w.normalized_score
     FROM
       wordles w
     JOIN 
@@ -382,8 +380,7 @@ class wordleClass {
       w.has_user_won = true
     AND
       w.start_time >= ? AND w.end_time < ?
-    ORDER BY 
-      w.play_time ASC
+   ${this.OrderBySqlString}
     ${limitCondition}
     `;
 
@@ -395,6 +392,7 @@ class wordleClass {
         start_time: BigInt;
         play_time: number;
         attempts: number;
+        normalized_score: number;
       }[]
     >((resolve, rejects) => {
       connection.query(getGamesQuery, [start, end], (err, results) => {
@@ -746,6 +744,10 @@ class wordleClass {
       WHERE
         has_user_won = 1
 `;
+
+  protected OrderBySqlString = `
+ORDER BY
+  normalized_score, play_time ASC, attempts ASC`;
 }
 
 export const wordle = new wordleClass();
