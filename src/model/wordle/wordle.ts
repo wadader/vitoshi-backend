@@ -391,7 +391,7 @@ class wordleClass {
 
     const getGamesQuery = `
     SELECT
-      p.user_address, w.word, w.has_user_won, w.start_time, w.play_time, w.attempts, w.normalized_score
+      p.user_address, p.user_name, w.word, w.has_user_won, w.start_time, w.play_time, w.attempts, w.normalized_score
     FROM
       wordles w
     JOIN 
