@@ -54,6 +54,6 @@ const dbConnection = connection;
 const PORT = process.env.PORT || env_Vars.App.BACKEND_PORT;
 
 const express_Server = app.listen(PORT, () => {
-  console.log(`Server listening on ${PORT} - wordle standalone-v5`);
+  console.log(`Server listening on ${PORT} - wordle standalone-v6`);
   // const io = new Io(express_Server);
 });

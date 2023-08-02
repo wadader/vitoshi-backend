@@ -144,14 +144,27 @@ export async function attemptWord(
         if (update.did_user_lose) {
           return res.status(200).send({
             did_user_lose: true,
-            did_user_win: attemptRes.user_won,
+            did_user_win: false,
             responseArr: sanitizedResponseArr,
           });
         }
+
+        if (attemptRes.user_won) {
+          const normalizedScore = await wordle.getNormalizedScore(wordleId);
+          const score =
+            (normalizedScore && normalizedScore.toFixed(0)) || undefined;
+          return res.status(200).send({
+            did_user_lose: false,
+            did_user_win: true,
+            play_time: update.play_time,
+            score,
+            responseArr: sanitizedResponseArr,
+          });
+        }
+
         return res.status(200).send({
           did_user_lose: false,
-          did_user_win: attemptRes.user_won,
-          play_time: update.play_time,
+          did_user_win: false,
           responseArr: sanitizedResponseArr,
         });
       }
@@ -231,7 +244,6 @@ export async function getScores(
 
         return {
           score: userGame.normalized_score.toFixed(0),
-
           ...withFilename,
           pfp_filename: image.getFilenameFromLocation(pfp_location),
         };

@@ -270,6 +270,26 @@ class wordleClass {
     }
   }
 
+  getNormalizedScore = async (wordle_id: number): Promise<number | null> => {
+    return new Promise((resolve, reject) => {
+      const sql = "SELECT normalized_score FROM wordles WHERE wordle_id = ?";
+      connection.query(sql, [wordle_id], (error, results) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        if (results.length === 0) {
+          resolve(null);
+          return;
+        }
+
+        const score = results[0].normalized_score;
+        resolve(score ? parseFloat(score) : null);
+      });
+    });
+  };
+
   getCompletedGames = async (timeFrame: TimeFrame) => {
     const timeCondition = this.getTimeCondition(timeFrame);
 
