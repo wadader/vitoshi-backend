@@ -1,8 +1,10 @@
 import { NextFunction, Request, Response } from "express";
 import { wordle } from "../../../model/wordle/wordle";
-import { CompletedWordleRecord } from "../../../types/wordle";
+import { CompletedWordleWithFilename } from "../../../types/wordle";
 import { guessIsValid, isWordArr, words_list } from "./utils";
 import { env_Vars } from "../../../config/config";
+import { ERR_NO_PROFILE } from "../../../types/error";
+import { image } from "../../../middleware/images/images";
 
 export async function startWordle(
   req: Request,
@@ -12,10 +14,7 @@ export async function startWordle(
   try {
     const userAddress: string = req.body.userAddress;
 
-    const gamesInPast = await wordle.howManyGamesInThePast_X_Hours(
-      userAddress,
-      env_Vars.Game.WORLDE_TIME_PERIOD_IN_HOURS
-    );
+    const gamesInPast = await wordle.getTimesGamePlayedToday(userAddress);
     if (gamesInPast > env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD)
       return res
         .status(400)
@@ -24,7 +23,7 @@ export async function startWordle(
     const randomWord =
       words_list[Math.floor(Math.random() * words_list.length)];
 
-    // const randomWord = "plant";
+    // const randomWord = "poppy";
 
     const { createdWordleId } = await wordle.createWordleAndGetWordleId(
       userAddress,
@@ -38,20 +37,23 @@ export async function startWordle(
       gameTimeInSeconds,
     });
     setTimeout(() => {
-      wordle.abandonWordle(createdWordleId, userAddress);
+      wordle.abandonWordle(createdWordleId);
     }, Number(gameTimeInSeconds) * 1000);
     return;
-  } catch (e) {
-    console.error("error startWordle:", e);
+  } catch (err) {
+    console.error("error startWordle:", err);
+    if (err instanceof Error) {
+      if (err.name === ERR_NO_PROFILE)
+        return res
+          .status(400)
+          .json({ message: "no profile created for this address" });
+    }
+
     res.status(500).json({ message: "error starting WordleGame" });
   }
 }
 
-export async function getAttemptsInPastHours(
-  req: Request,
-  res: Response,
-  next: NextFunction
-) {
+export async function getGamesPlayedToday(req: Request, res: Response) {
   try {
     const userAddress = req.body.userAddress;
 
@@ -61,17 +63,16 @@ export async function getAttemptsInPastHours(
         .json({ message: "user address malformed or not provided" });
     }
 
-    const gamesInPast = await wordle.howManyGamesInThePast_X_Hours(
-      String(userAddress),
-      env_Vars.Game.WORLDE_TIME_PERIOD_IN_HOURS
+    const gamesPlayedToday = await wordle.getTimesGamePlayedToday(
+      String(userAddress)
     );
 
     return res.status(200).json({
-      gamesInPast,
+      gamesPlayedToday,
       limitPerTimePeriod: env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD,
     });
   } catch (e) {
-    console.error("error startWordle:", e);
+    console.error("getAttemptsInPastHours:", e);
     res.status(500).json({ message: "error starting WordleGame" });
   }
 }
@@ -85,7 +86,6 @@ export async function attemptWord(
     const user_word_arr = req.body.user_word_arr;
     const attemptedWord = req.body.word as string;
     const wordleId = Number(req.body.wordleId);
-    const userAddress = req.body.userAddress;
 
     if (
       !user_word_arr ||
@@ -114,7 +114,6 @@ export async function attemptWord(
     const attemptRes = await wordle.checkGameStatus(
       user_word_arr,
       wordleId,
-      userAddress,
       misplacedLetters,
       correctLetters
     );
@@ -130,7 +129,6 @@ export async function attemptWord(
 
     let update = await wordle.updateWordleRecord(
       wordleId,
-      userAddress,
       attemptRes.user_won === true,
       numberOfAttempts
     );
@@ -161,7 +159,7 @@ export async function attemptWord(
 
     throw "Could Not Update Wordle Record";
   } catch (e) {
-    console.error(e, "Wordle-guess error");
+    console.error("Wordle-guess error:", e);
     res.status(500).json({ status: false, message: "Could Not Continue" });
   }
 }
@@ -180,7 +178,7 @@ export async function abandonGame(
 
     if (!wordle_id || !userAddress)
       return res.status(400).json({ message: "some details missing" });
-    let result = await wordle.abandonWordle(wordle_id, userAddress);
+    let result = await wordle.abandonWordle(wordle_id);
 
     if (!result) return res.status(400).json({ message: "game already ended" });
 
@@ -204,29 +202,51 @@ export async function getScores(
     // Get the userAddress from the query parameters
     const userAddress = req.query.userAddress as string;
 
-    const [completedGames, user_count] = await wordle.getAllCompletedGames(
+    const [completedGames, user_count] = await wordle.getCompletedGames(
       timeFrame
     );
 
-    let userGames: CompletedWordleRecord[] = [];
+    const completedGamesWithFilename: CompletedWordleWithFilename[] =
+      completedGames.map((completedGame) => {
+        const { pfp_location, ...withFilename } = completedGame;
+
+        return {
+          ...withFilename,
+          score: completedGame.normalized_score.toFixed(0),
+          pfp_filename: image.getFilenameFromLocation(pfp_location),
+        };
+      });
+
+    let userGamesWithFilename: CompletedWordleWithFilename[] = [];
 
     // If userAddress is provided, retrieve the filtered records
     if (userAddress) {
-      userGames = await wordle.getCompletedGamesByUserAddress(
+      const userGames = await wordle.getCompletedGamesByUserAddress(
         userAddress,
         timeFrame
       );
+
+      userGamesWithFilename = userGames.map((userGame) => {
+        const { pfp_location, ...withFilename } = userGame;
+
+        return {
+          score: userGame.normalized_score.toFixed(0),
+
+          ...withFilename,
+          pfp_filename: image.getFilenameFromLocation(pfp_location),
+        };
+      });
     }
 
     // Create the response object with both arrays
     const response = userAddress
       ? {
-          allRecords: completedGames,
-          userRecords: userGames,
+          allRecords: completedGamesWithFilename,
+          userRecords: userGamesWithFilename,
           userCount: user_count.user_count,
         }
       : {
-          allRecords: completedGames,
+          allRecords: completedGamesWithFilename,
           userCount: user_count.user_count,
         };
 

@@ -1,5 +1,9 @@
-import { rejects } from "assert";
+import { env_Vars } from "../../config/config";
 import { connection } from "../../database/database";
+import {
+  getErr_ProfileNotCreated,
+  profileNotFoundSqlMessage,
+} from "../../types/error";
 import {
   AttemptedWord,
   AttemptedWordChar,
@@ -8,9 +12,10 @@ import {
   GameStatus,
   HighScore,
   TimeFrame,
-  WordleRecord,
   WordleWordInformation,
 } from "../../types/wordle";
+
+const MAX_ATTEMPTS_ALLOWED = 6;
 
 class wordleClass {
   constructor() {
@@ -18,17 +23,40 @@ class wordleClass {
       resolve,
       reject
     ) {
+      const wordleGameTimeInMsPlusOne =
+        env_Vars.Game.WORDLE_GAMETIME_SECONDS * 1000 + 1;
+
+      const isScoreDefinedSqlString = `WHEN score IS NOT NULL THEN`;
+
       const createWordlesTableQuery = `CREATE TABLE IF NOT EXISTS wordles (
-                wordle_id INT AUTO_INCREMENT PRIMARY KEY,
-                word VARCHAR(255) NOT NULL,
-                user_address VARCHAR(255) NOT NULL, 
-                is_wordle_running BOOLEAN NOT NULL, 
-                has_user_won BOOLEAN NOT NULL,
-                attempts INT NOT NULL,
-                start_time BIGINT NOT NULL,
-                end_time BIGINT,
-                play_time BIGINT
-              )`;
+          wordle_id INT AUTO_INCREMENT PRIMARY KEY,
+          word VARCHAR(255) NOT NULL,
+          player_id INT NOT NULL,
+          is_wordle_running BOOLEAN NOT NULL,
+          has_user_won BOOLEAN NOT NULL,
+          attempts INT NOT NULL,
+          start_time BIGINT NOT NULL,
+          end_time BIGINT,
+          play_time BIGINT DEFAULT NULL,
+          score DOUBLE AS (CASE
+                              WHEN play_time IS NOT NULL THEN
+                                CASE
+                                  WHEN attempts < 2 THEN (${wordleGameTimeInMsPlusOne} - play_time)
+                                ELSE
+                                (${wordleGameTimeInMsPlusOne} - play_time) * (1-(0.05*POWER(2,attempts-2)))
+                                END
+                              ELSE 
+                                NULL 
+                              END) STORED,
+          normalized_score FLOAT AS (CASE
+                                        ${isScoreDefinedSqlString}
+                                            1000 * ( (score) / ${wordleGameTimeInMsPlusOne})
+                                     ELSE 
+                                        NULL
+                                     END) STORED,
+          FOREIGN KEY (player_id) REFERENCES players(player_id)
+      );`;
+
       connection.query(createWordlesTableQuery, async function (err, result) {
         if (err) {
           console.error(err, "error creating wordles table");
@@ -53,21 +81,16 @@ class wordleClass {
     userAddress: string,
     word: string
   ): Promise<{ createdWordleId: number }> {
-    const wordleRecord: WordleRecord = {
-      word,
-      user_address: userAddress,
-      is_wordle_running: true,
-      has_user_won: false,
-      attempts: 0,
-      start_time: Date.now(),
-    };
-
     return new Promise((resolve, reject) => {
+      // Single query to insert a wordle record using a subquery to fetch player_id
       connection.query(
-        "INSERT INTO wordles SET ?",
-        wordleRecord,
+        "INSERT INTO wordles (word, player_id, is_wordle_running, has_user_won, attempts, start_time) VALUES (?, (SELECT player_id FROM players WHERE user_address = ? LIMIT 1), true, false, 0, ?)",
+        [word, userAddress, Date.now()],
         (error, results) => {
           if (error) {
+            if (error.sqlMessage === profileNotFoundSqlMessage) {
+              reject(getErr_ProfileNotCreated(userAddress));
+            }
             reject(error);
           } else {
             resolve({ createdWordleId: results.insertId });
@@ -80,7 +103,6 @@ class wordleClass {
   async checkGameStatus(
     user_word_arr: AttemptedWordChar[],
     wordleId: number,
-    user_address: string,
     misplacedLetters: string[],
     correctLetters: string[]
   ): Promise<GameStatus> {
@@ -88,8 +110,14 @@ class wordleClass {
       const isWordleRunning = await this.getIsWordleRunnig(wordleId);
       if (!isWordleRunning) return { game_already_over: true, attempts: 0 };
 
-      const getCorrectWordFromWordIdQuery =
-        "SELECT word,attempts FROM wordles WHERE wordle_id = ? AND user_address = ?";
+      const getCorrectWordFromWordIdQuery = `
+        SELECT
+          word,attempts 
+        FROM
+          wordles
+        WHERE
+          wordle_id = ? 
+          `;
 
       const createResultFunc = this.createResultObj;
 
@@ -97,7 +125,7 @@ class wordleClass {
         (resolve, reject) => {
           connection.query(
             getCorrectWordFromWordIdQuery,
-            [wordleId, user_address],
+            [wordleId],
             function (
               error,
               results: [{ word: string; attempts: number }] | []
@@ -105,7 +133,7 @@ class wordleClass {
               if (error) {
                 reject(error);
               }
-              if (results.length) {
+              if (results && results.length) {
                 const numberOfAttempts = results[0].attempts;
                 let correct = true;
                 let resArr: AttemptedWordChar[] = [];
@@ -188,7 +216,6 @@ class wordleClass {
 
   async updateWordleRecord(
     wordleId: number,
-    user_address: string,
     has_user_won: boolean,
     attempts: number
   ): Promise<
@@ -213,33 +240,24 @@ class wordleClass {
         end_time = ?, 
         play_time = ?
       WHERE
-        wordle_id = ? AND user_address = ?`;
+        wordle_id = ?`;
 
-      const did_user_lose = !has_user_won && attempts + 1 === 6;
+      const did_user_lose =
+        !has_user_won && attempts + 1 === MAX_ATTEMPTS_ALLOWED;
 
       const shouldWorldeRun = !(has_user_won || did_user_lose);
 
-      return new Promise<
-        | { updateSuccessful: false }
-        | {
-            updateSuccessful: true;
-            did_user_lose: boolean;
-            play_time: undefined | number;
-          }
-      >((resolve, reject) => {
+      return new Promise<{
+        updateSuccessful: true;
+        did_user_lose: boolean;
+        play_time: undefined | number;
+      }>((resolve, reject) => {
         connection.query(
           updateQuery,
-          [
-            shouldWorldeRun,
-            has_user_won,
-            end_time,
-            play_time,
-            wordleId,
-            user_address,
-          ],
+          [shouldWorldeRun, has_user_won, end_time, play_time, wordleId],
           (error, _results, _fields) => {
             if (error) {
-              reject({ updateSuccessful: false });
+              reject(error);
             } else {
               resolve({ updateSuccessful: true, did_user_lose, play_time });
             }
@@ -252,23 +270,15 @@ class wordleClass {
     }
   }
 
-  getAllCompletedGames = async (timeFrame: TimeFrame) => {
+  getCompletedGames = async (timeFrame: TimeFrame) => {
     const timeCondition = this.getTimeCondition(timeFrame);
 
     const getAllCompletedWordles = new Promise<CompletedWordleRecord[]>(
-      function (resolve, reject) {
+      (resolve, reject) => {
         const getDidPass = `
-          SELECT
-            user_address,
-            play_time, 
-            attempts
-          FROM
-            wordles
-          WHERE
-            has_user_won = 1
+            ${this.completedGames_SqlString}
             ${timeCondition}
-          ORDER BY
-            play_time ASC, attempts ASC
+       ${this.OrderBySqlString}
           `;
 
         connection.query(getDidPass, function (err, result) {
@@ -283,7 +293,7 @@ class wordleClass {
       function (resolve, reject) {
         const usersCountQuery = `
       SELECT
-        COUNT(DISTINCT(user_address)) as user_count
+        COUNT(DISTINCT(player_id)) as user_count
       FROM
         wordles
       WHERE
@@ -307,17 +317,11 @@ class wordleClass {
     const timeCondition = this.getTimeCondition(timeFrame);
 
     const getCompletedGamesPromise = new Promise<CompletedWordleRecord[]>(
-      function (resolve, reject) {
+      (resolve, reject) => {
         const getCompletedGamesQuery = `
-          SELECT
-            user_address, play_time, attempts
-          FROM
-            wordles
-          WHERE
-            has_user_won = 1 AND user_address = ?
+          ${this.completedGames_SqlString} AND user_address = ?
             ${timeCondition}
-          ORDER BY
-            play_time ASC, attempts ASC
+        ${this.OrderBySqlString}
         `;
 
         connection.query(
@@ -367,15 +371,16 @@ class wordleClass {
 
     const getGamesQuery = `
     SELECT
-      user_address, word, has_user_won, start_time, play_time,attempts
+      p.user_address, w.word, w.has_user_won, w.start_time, w.play_time, w.attempts, w.normalized_score
     FROM
-      wordles
+      wordles w
+    JOIN 
+      players p ON w.player_id = p.player_id
     WHERE
-      has_user_won = true
+      w.has_user_won = true
     AND
-      start_time >= ? AND end_time < ?
-    ORDER BY 
-      play_time ASC
+      w.start_time >= ? AND w.end_time < ?
+   ${this.OrderBySqlString}
     ${limitCondition}
     `;
 
@@ -387,6 +392,7 @@ class wordleClass {
         start_time: BigInt;
         play_time: number;
         attempts: number;
+        normalized_score: number;
       }[]
     >((resolve, rejects) => {
       connection.query(getGamesQuery, [start, end], (err, results) => {
@@ -411,34 +417,6 @@ class wordleClass {
       return scoreParsed;
     });
     return highScores;
-  };
-
-  howManyGamesInThePast_X_Hours = async (
-    userAddress: string,
-    X_hours: number
-  ): Promise<number> => {
-    if (!Number.isInteger(X_hours) || X_hours < 0) {
-      throw new Error("X_hours must be a non-negative integer.");
-    }
-
-    const startTimesArr = await this.getStartTimesByUserAddress(userAddress);
-    const pastTime: Date = new Date(
-      new Date().getTime() - X_hours * 60 * 60 * 1000
-    );
-
-    const count: number = startTimesArr.reduce(
-      (acc: number, game: { start_time: BigInt }) => {
-        const startTime: Date = new Date(Number(game.start_time));
-        if (startTime >= pastTime) {
-          return acc + 1;
-        } else {
-          return acc;
-        }
-      },
-      0
-    );
-
-    return count;
   };
 
   protected getWordByWordleId(wordle_id: number): Promise<string> {
@@ -489,7 +467,9 @@ class wordleClass {
           const attemptedWordChar = responseArr[j];
 
           if (attemptedWordChar.value.toLowerCase() === letter.toLowerCase()) {
-            if (attemptedWordChar.is_in_word) {
+            const shouldRemove =
+              attemptedWordChar.is_in_word && !attemptedWordChar.correct;
+            if (shouldRemove) {
               attemptedWordChar.cancelled = true;
               lettersRemoved++;
             }
@@ -555,16 +535,20 @@ class wordleClass {
     return wordInfo;
   }
 
-  protected async getStartTimesByUserAddress(userAddress: string) {
-    const getCompletedGamesPromise = new Promise<{ start_time: BigInt }[]>(
+  async getTimesGamePlayedToday(userAddress: string): Promise<number> {
+    const dailyTimeCondition = this.getTimeCondition("daily");
+    const getCompletedGamesPromise = new Promise<{ game_count: number }[]>(
       function (resolve, reject) {
         const getCompletedGamesQuery = `
         SELECT
-          start_time
+          COUNT(*) as game_count
         FROM
-          wordles
+          wordles w
+        INNER JOIN
+          players p on w.player_id = p.player_id
         WHERE
-          user_address = ?
+          p.user_address = ?
+          ${dailyTimeCondition}
       `;
 
         connection.query(
@@ -574,19 +558,18 @@ class wordleClass {
             if (err) {
               reject(err);
             } else {
-              resolve(result);
+              if (result && result.length) resolve(result);
             }
           }
         );
       }
     );
 
-    return getCompletedGamesPromise;
+    return (await getCompletedGamesPromise)[0].game_count;
   }
 
   async abandonWordle(
-    wordleId: number,
-    userAddress: string
+    wordleId: number
   ): Promise<{ abandonSuccess: boolean } | void> {
     try {
       const isWorldeRunning = await this.getIsWordleRunnig(wordleId);
@@ -600,12 +583,12 @@ class wordleClass {
     SET
       is_wordle_running = false, attempts = 1000
     WHERE
-     wordle_id = ? AND user_address= ?`;
+     wordle_id = ?`;
 
       return new Promise<any>((resolve, reject) => {
         connection.query(
           updateQuery,
-          [wordleId, userAddress],
+          [wordleId],
           (error, _results, _fields) => {
             if (error) {
               reject({ abandonSuccess: false });
@@ -744,6 +727,27 @@ class wordleClass {
       is_in_word,
     };
   }
+
+  protected completedGames_SqlString = `SELECT
+        w.play_time, 
+        w.attempts,
+        w.normalized_score,
+        p.user_name,
+        p.pfp_location,
+        p.user_address
+      FROM
+        wordles w
+      INNER JOIN
+        players p
+      ON
+        w.player_id = p.player_id
+      WHERE
+        has_user_won = 1
+`;
+
+  protected OrderBySqlString = `
+ORDER BY
+  normalized_score DESC, play_time ASC, attempts ASC`;
 }
 
 export const wordle = new wordleClass();

@@ -91,7 +91,7 @@ export class Minesweeper {
             return;
           }
 
-          if (results.length > 0) {
+          if (results && results.length > 0) {
             const { score, play_time } = results[0];
             resolve({ score, play_time });
           } else {

@@ -4,7 +4,7 @@ import {
   attemptWord,
   abandonGame,
   getScores,
-  getAttemptsInPastHours,
+  getGamesPlayedToday,
   getHighScoresBetweenDays,
 } from "../controllers/games/wordle";
 import { verifyUser } from "../middleware/authentication/verifyUser";
@@ -16,6 +16,6 @@ wordleRouter.post("/attempt", verifyUser, attemptWord);
 wordleRouter.put("/abandon", verifyUser, abandonGame);
 wordleRouter.get("/scores/:timeFrame", getScores);
 wordleRouter.get("/high-scores/:startDate/:endDate", getHighScoresBetweenDays);
-wordleRouter.get("/attempts", verifyUser, getAttemptsInPastHours);
+wordleRouter.get("/attempts", verifyUser, getGamesPlayedToday);
 
 export { wordleRouter };

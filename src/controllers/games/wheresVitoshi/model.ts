@@ -4,7 +4,7 @@ import {
   WheresVitoshiGuessReq,
   CompletedWheresVitoshiRecord,
 } from "../../../types/wheresVitoshi";
-import { Img } from "./Image";
+import { Img } from "./wvImage";
 
 class wheresVitoshiClass {
   constructor() {
@@ -233,7 +233,7 @@ class wheresVitoshiClass {
         (error, results) => {
           if (error) {
             reject(error);
-          } else if (results.length === 0) {
+          } else if (!results || !results.length) {
             resolve(undefined);
           } else {
             resolve(results[0].wheres_vitoshi_game_id);
