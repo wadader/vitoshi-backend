@@ -557,11 +557,13 @@ class wordleClass {
 
   async getTimesGamePlayedToday(userAddress: string): Promise<number> {
     const dailyTimeCondition = this.getTimeCondition("daily");
+
+    console.log("dailyTimeCondition:", dailyTimeCondition);
     const getCompletedGamesPromise = new Promise<{ game_count: number }[]>(
       function (resolve, reject) {
         const getCompletedGamesQuery = `
         SELECT
-          COUNT(*) as game_count
+          COUNT(wordle_id) as game_count
         FROM
           wordles w
         INNER JOIN
@@ -571,6 +573,8 @@ class wordleClass {
           ${dailyTimeCondition}
       `;
 
+        let today = new Date();
+
         connection.query(
           getCompletedGamesQuery,
           [userAddress],
@@ -578,6 +582,7 @@ class wordleClass {
             if (err) {
               reject(err);
             } else {
+              console.log("result:", result);
               if (result && result.length) resolve(result);
             }
           }
@@ -659,7 +664,7 @@ class wordleClass {
       const tomorrow = new Date(today);
       tomorrow.setDate(tomorrow.getDate() + 1);
 
-      timeCondition = `AND start_time >= ${today.getTime()} AND end_time < ${tomorrow.getTime()}`;
+      timeCondition = `AND start_time >= ${today.getTime()} AND start_time < ${tomorrow.getTime()}`;
     } else if (timeFrame === "weekly") {
       const today = new Date();
       const startOfWeek =
@@ -679,7 +684,7 @@ class wordleClass {
       );
       endOfWeekDate.setHours(23, 59, 59, 999);
 
-      timeCondition = `AND start_time >= ${startOfWeekDate.getTime()} AND end_time <= ${endOfWeekDate.getTime()}`;
+      timeCondition = `AND start_time >= ${startOfWeekDate.getTime()} AND start_time <= ${endOfWeekDate.getTime()}`;
     }
 
     return timeCondition;
