@@ -17,7 +17,6 @@ import { profileRouter } from "./routes/profile_route";
 // const PORT = env_Vars.App.BACKEND_PORT;
 
 const app = express();
-export const httpServer = createServer(app);
 
 app.get("/", (req: Request, res: Response) => {
   res.json({
@@ -51,6 +50,7 @@ app.get("*", function (req: Request, res: Response) {
 
 const dbConnection = connection;
 
+// railway provides this PORT directly
 const PORT = process.env.PORT || env_Vars.App.BACKEND_PORT;
 
 const express_Server = app.listen(PORT, () => {

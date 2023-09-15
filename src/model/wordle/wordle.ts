@@ -558,7 +558,6 @@ class wordleClass {
   async getTimesGamePlayedToday(userAddress: string): Promise<number> {
     const dailyTimeCondition = this.getTimeCondition("daily");
 
-    console.log("dailyTimeCondition:", dailyTimeCondition);
     const getCompletedGamesPromise = new Promise<{ game_count: number }[]>(
       function (resolve, reject) {
         const getCompletedGamesQuery = `
@@ -573,8 +572,6 @@ class wordleClass {
           ${dailyTimeCondition}
       `;
 
-        let today = new Date();
-
         connection.query(
           getCompletedGamesQuery,
           [userAddress],
@@ -582,7 +579,6 @@ class wordleClass {
             if (err) {
               reject(err);
             } else {
-              console.log("result:", result);
               if (result && result.length) resolve(result);
             }
           }

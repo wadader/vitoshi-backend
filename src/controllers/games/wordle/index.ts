@@ -111,30 +111,30 @@ export async function attemptWord(
     const misplacedLetters: string[] = [];
     const correctLetters: string[] = [];
 
-    const attemptRes = await wordle.checkGameStatus(
+    const attemptAnswer = await wordle.checkGameStatus(
       user_word_arr,
       wordleId,
       misplacedLetters,
       correctLetters
     );
 
-    if (attemptRes.game_already_over)
+    if (attemptAnswer.game_already_over)
       return res.status(400).send({
         status: true,
         game_already_over: true,
         message: "The Game Has Already Ended",
       });
 
-    const numberOfAttempts = attemptRes.attempts;
+    const numberOfAttempts = attemptAnswer.attempts;
 
     let update = await wordle.updateWordleRecord(
       wordleId,
-      attemptRes.user_won === true,
+      attemptAnswer.user_won === true,
       numberOfAttempts
     );
 
     if (update.updateSuccessful) {
-      const responseArr = attemptRes.responseArr;
+      const responseArr = attemptAnswer.responseArr;
       if (responseArr) {
         const sanitizedResponseArr = await wordle.removeInWordDuplicates(
           { wordleId, attemptedWord },
@@ -149,7 +149,7 @@ export async function attemptWord(
           });
         }
 
-        if (attemptRes.user_won) {
+        if (attemptAnswer.user_won) {
           const normalizedScore = await wordle.getNormalizedScore(wordleId);
           const score =
             (normalizedScore && normalizedScore.toFixed(0)) || undefined;
@@ -158,6 +158,7 @@ export async function attemptWord(
             did_user_win: true,
             play_time: update.play_time,
             score,
+            numberOfAttempts: numberOfAttempts + 1,
             responseArr: sanitizedResponseArr,
           });
         }
