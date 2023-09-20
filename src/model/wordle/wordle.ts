@@ -1,3 +1,4 @@
+import { ResultSetHeader } from "mysql2";
 import { env_Vars } from "../../config/config";
 import { connection } from "../../database/database";
 import {
@@ -11,7 +12,11 @@ import {
   CorrectWord,
   GameStatus,
   HighScore,
+  IsWordleRunning,
+  Start_Time,
   TimeFrame,
+  WordAndAttempts,
+  WordleResultRecord,
   WordleWordInformation,
 } from "../../types/wordle";
 
@@ -88,12 +93,13 @@ class wordleClass {
         [word, userAddress, Date.now()],
         (error, results) => {
           if (error) {
-            if (error.sqlMessage === profileNotFoundSqlMessage) {
+            if (error.message === profileNotFoundSqlMessage) {
               reject(getErr_ProfileNotCreated(userAddress));
             }
             reject(error);
           } else {
-            resolve({ createdWordleId: results.insertId });
+            let res = results as ResultSetHeader;
+            resolve({ createdWordleId: res.insertId });
           }
         }
       );
@@ -126,14 +132,16 @@ class wordleClass {
           connection.query(
             getCorrectWordFromWordIdQuery,
             [wordleId],
-            function (
-              error,
-              results: [{ word: string; attempts: number }] | []
-            ) {
+            function (error, resultsUntyped) {
               if (error) {
                 reject(error);
               }
-              if (results && results.length) {
+              if (
+                resultsUntyped &&
+                Array.isArray(resultsUntyped) &&
+                resultsUntyped.length
+              ) {
+                let results = resultsUntyped as WordAndAttempts;
                 const numberOfAttempts = results[0].attempts;
                 let correct = true;
                 let resArr: AttemptedWordChar[] = [];
@@ -273,19 +281,21 @@ class wordleClass {
   getNormalizedScore = async (wordle_id: number): Promise<number | null> => {
     return new Promise((resolve, reject) => {
       const sql = "SELECT normalized_score FROM wordles WHERE wordle_id = ?";
-      connection.query(sql, [wordle_id], (error, results) => {
+      connection.query<NormalizedScore>(sql, [wordle_id], (error, results) => {
         if (error) {
           reject(error);
           return;
         }
 
-        if (results.length === 0) {
-          resolve(null);
-          return;
-        }
+        if (Array.isArray(results)) {
+          if (results.length === 0) {
+            resolve(null);
+            return;
+          }
 
-        const score = results[0].normalized_score;
-        resolve(score ? parseFloat(score) : null);
+          const score = results[0].normalized_score;
+          resolve(score ? parseFloat(score) : null);
+        }
       });
     });
   };
@@ -304,7 +314,7 @@ class wordleClass {
         connection.query(getDidPass, function (err, result) {
           if (err) {
             reject(err);
-          } else resolve(result);
+          } else resolve(result as CompletedWordleRecord[]);
         });
       }
     );
@@ -322,7 +332,8 @@ class wordleClass {
       `;
         connection.query(usersCountQuery, function (err, result) {
           if (err) reject(err);
-          else resolve(result[0]);
+          else if (Array.isArray(result))
+            resolve(result[0] as { user_count: number });
         });
       }
     );
@@ -351,7 +362,7 @@ class wordleClass {
             if (err) {
               reject(err);
             } else {
-              resolve(result);
+              resolve(result as CompletedWordleRecord[]);
             }
           }
         );
@@ -421,7 +432,17 @@ class wordleClass {
           rejects(err);
         }
 
-        resolve(results);
+        resolve(
+          results as {
+            user_address: string;
+            word: string;
+            has_user_won: boolean;
+            start_time: BigInt;
+            play_time: number;
+            attempts: number;
+            normalized_score: number;
+          }[]
+        );
       });
     });
 
@@ -446,8 +467,9 @@ class wordleClass {
         if (err) {
           console.error(err, "error getting word by wordle_id");
           reject(err);
-        } else if (result.length > 0) {
-          resolve(result[0].word);
+        } else if (Array.isArray(result) && result.length > 0) {
+          const resultAsWord = result as unknown as { word: string }[];
+          resolve(resultAsWord[0].word);
         } else {
           reject(new Error("No record found for the provided wordle_id"));
         }
@@ -579,7 +601,8 @@ class wordleClass {
             if (err) {
               reject(err);
             } else {
-              if (result && result.length) resolve(result);
+              if (result && Array.isArray(result) && result.length)
+                resolve(result as { game_count: number }[]);
             }
           }
         );
@@ -644,7 +667,10 @@ class wordleClass {
         function (err, result) {
           if (err) {
             reject(err);
-          } else resolve(result[0].is_wordle_running);
+          } else {
+            let result_Typed = result as IsWordleRunning;
+            resolve(result_Typed[0].is_wordle_running);
+          }
         }
       );
     });
@@ -707,8 +733,10 @@ class wordleClass {
           if (err) {
             reject(err);
           } else {
-            if (result.length) resolve(result[0].is_wordle_running);
-            else reject("no game with that id found");
+            if (Array.isArray(result) && result.length) {
+              let result_Typed = result as IsWordleRunning;
+              resolve(result_Typed[0].is_wordle_running);
+            } else reject("no game with that id found");
           }
         }
       );
@@ -726,7 +754,10 @@ class wordleClass {
         [wordleId],
         function (error, results) {
           if (error) reject(error);
-          if (results) resolve(results[0].start_time);
+          else if (results) {
+            let resultsTyped = results as Start_Time;
+            resolve(resultsTyped[0].start_time);
+          }
         }
       );
     });
@@ -772,3 +803,7 @@ ORDER BY
 }
 
 export const wordle = new wordleClass();
+
+interface NormalizedScore extends ResultSetHeader {
+  normalized_score: number;
+}

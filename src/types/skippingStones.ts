@@ -4,3 +4,9 @@ export interface CompletedSkippingStonesRecord {
   contestant: number;
   score: number;
 }
+
+export type CardNumbers = { card_number: number }[];
+
+export type ContestantScore = { score: number; did_pass: boolean };
+
+export type IsRunning = [{ is_skipping_stones_running: boolean }];

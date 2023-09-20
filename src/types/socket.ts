@@ -33,3 +33,5 @@ export type TypedIo = Server<
   DefaultEventsMap,
   SocketData
 >;
+
+export type SocketUser = [{ user_address: string; contestant: number }];

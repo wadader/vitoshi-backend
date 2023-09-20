@@ -16,7 +16,7 @@ export const getIv = async (): Promise<Buffer> => {
     const iv = await new Promise<Buffer>((resolve, reject) => {
       const checkTableQuery = `SELECT 1 FROM encrypted_data LIMIT 1`;
       connection.query(checkTableQuery, async (checkError, result) => {
-        if (result.length === 0) {
+        if (Array.isArray(result) && result.length === 0) {
           connection.query(createTableQuery, async (createError) => {
             if (createError) {
               reject(createError);
@@ -38,8 +38,9 @@ export const getIv = async (): Promise<Buffer> => {
           connection.query(getIVQuery, async (getIVError, rows) => {
             if (getIVError) {
               reject(getIVError);
-            } else if (rows.length === 1) {
-              const existingIV = rows[0].iv;
+            } else if (Array.isArray(rows) && rows.length === 1) {
+              const typedRows = rows as [{ iv: Buffer }];
+              const existingIV = typedRows[0].iv;
               resolve(existingIV);
             } else {
               reject(new Error("No IV found in the encrypted_data table"));

@@ -10,6 +10,7 @@ import {
 } from "../../types/error";
 
 import { ProfileRecordWithLocation } from "../../types/player";
+import { OkPacket, ResultSetHeader } from "mysql2";
 
 class Profiles {
   constructor() {
@@ -71,7 +72,7 @@ class Profiles {
             if (error) {
               console.error("create error:", error);
               if (error.code === "ER_DUP_ENTRY") {
-                const sqlMessage = error.sqlMessage;
+                const sqlMessage = error.message;
                 if (sqlMessage) {
                   const duplicate = extractDuplicate(sqlMessage);
                   const duplicateError = getErr_Duplicate(duplicate);
@@ -79,7 +80,8 @@ class Profiles {
                 }
               }
             } else {
-              resolve({ createdPlayerId: results.insertId });
+              const okPacket = results as ResultSetHeader;
+              resolve({ createdPlayerId: okPacket.insertId });
             }
           }
         );
@@ -106,7 +108,7 @@ class Profiles {
         [_newPfpLocation, _address],
         function (err, results) {
           if (err) rejects(err);
-          else resolve(results);
+          else resolve();
         }
       );
     });
@@ -132,9 +134,9 @@ class Profiles {
           [userAddress],
           function (error, results, fields) {
             if (error) reject(error);
-            if (!results || !results.length)
+            if (!results || (Array.isArray(results) && !results.length))
               reject(getErr_NoImgFound(userAddress));
-            resolve(results);
+            resolve(results as [{ pfp_location: string }]);
           }
         );
       }
@@ -167,8 +169,11 @@ class Profiles {
         [userAddress],
         function (error, results, fields) {
           if (error) reject(error);
-          if (!results || !results.length) resolve(null);
-          resolve(results);
+          if (!results || (Array.isArray(results) && !results.length))
+            resolve(null);
+          resolve(
+            results as [{ user_name: string; pfp_location: string }] | null
+          );
         }
       );
     });

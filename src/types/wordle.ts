@@ -1,15 +1,5 @@
+import { ResultSetHeader } from "mysql2";
 import { ProfileRecordWithFilename, ProfileRecordWithLocation } from "./player";
-
-// interface WordleResult {
-//   user_address: string;
-//   word: string;
-//   is_wordle_running: boolean;
-//   attempts: number;
-//   start_time: number;
-//   end_time?: number;
-//   play_time?: number;
-//   has_user_won?: boolean;
-// }
 
 interface HighScore {
   user_address: string;
@@ -41,7 +31,7 @@ interface AttemptedWordChar {
   cancelled?: boolean;
 }
 
-interface WordleResultBase {
+interface WordleResultBase extends ResultSetHeader {
   attempts: number;
   play_time: BigInt;
 }
@@ -56,8 +46,7 @@ interface WordleResultNormalized extends WordleResultBase {
 
 type CompletedWordleRecord = WordleResultRecord & ProfileRecordWithLocation;
 
-type CompletedWordle = WordleResultNormalized &
-  ProfileRecordWithFilename & {};
+type CompletedWordle = WordleResultNormalized & ProfileRecordWithFilename & {};
 
 type TimeFrame = "daily" | "weekly" | "all";
 
@@ -87,6 +76,12 @@ interface WordleWordInformation {
   attemptedWord: string;
 }
 
+type WordAndAttempts = [{ word: string; attempts: number }];
+
+type IsWordleRunning = [{ is_wordle_running: boolean }];
+
+type Start_Time = [{ start_time: number }];
+
 export type {
   WordleResultRecord,
   AttemptedWordChar,
@@ -97,5 +92,8 @@ export type {
   AttemptedWord,
   CorrectWord,
   WordleWordInformation,
+  WordAndAttempts,
   HighScore,
+  IsWordleRunning,
+  Start_Time,
 };

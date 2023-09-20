@@ -7,7 +7,6 @@ import {
   authMiddleware,
   authRouter,
 } from "./middleware/authentication/thirdwebAuth";
-import { createServer } from "http";
 
 import { wordleRouter } from "./routes/wordle_routes";
 import { profileRouter } from "./routes/profile_route";

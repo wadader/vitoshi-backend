@@ -1,7 +1,13 @@
 import { NextFunction, Request, Response } from "express";
 import { connection } from "../../../database/database";
 import { NoGameForContestant } from "../../../types/error";
-import { CompletedSkippingStonesRecord } from "../../../types/skippingStones";
+import {
+  CardNumbers,
+  CompletedSkippingStonesRecord,
+  ContestantScore,
+  IsRunning,
+} from "../../../types/skippingStones";
+import { ResultSetHeader } from "mysql2";
 
 const getCreateSkippingStonesTablesPromise = async () => {
   let createSkippingStonesTablesPromise = new Promise<void>(function (
@@ -107,10 +113,7 @@ async function getAddCardPromise(insertedId: number) {
 }
 
 function getSkippingStoneCardValsPromise(insertedId: number) {
-  const getCardsPromise = new Promise<{ card_number: number }[]>(function (
-    resolve,
-    reject
-  ) {
+  const getCardsPromise = new Promise<CardNumbers>(function (resolve, reject) {
     const getCardValsQuery = `
   SELECT
     card_number
@@ -125,7 +128,8 @@ function getSkippingStoneCardValsPromise(insertedId: number) {
         reject(err);
       }
       if (result) {
-        resolve(result);
+        const resultsTyped = result as CardNumbers;
+        resolve(resultsTyped);
       }
     });
   });
@@ -168,9 +172,10 @@ export const getSkippingStonesScoreEndpoint = async (
 };
 
 function getScoreByContestant(_contestant: number) {
-  const getScorePromise = new Promise<
-    { score: number; did_pass: boolean } | undefined
-  >(function (resolve, reject) {
+  const getScorePromise = new Promise<ContestantScore | undefined>(function (
+    resolve,
+    reject
+  ) {
     const getScoreQuery = `
   SELECT
     score,did_pass
@@ -183,8 +188,12 @@ function getScoreByContestant(_contestant: number) {
       if (err) {
         reject(err);
       }
-      if (result.length) {
-        resolve({ score: result[0].score, did_pass: result[0].did_pass });
+      if (Array.isArray(result) && result.length) {
+        let resultsTyped = result as [ContestantScore];
+        resolve({
+          score: resultsTyped[0].score,
+          did_pass: resultsTyped[0].did_pass,
+        });
       } else resolve(undefined);
     });
   });
@@ -207,7 +216,8 @@ function getScoreByGameId(gameId: number) {
         reject(err);
       }
       if (result) {
-        resolve(result[0].score);
+        let resultsTyped = result as [ContestantScore];
+        resolve(resultsTyped[0].score);
       }
     });
   });
@@ -266,7 +276,7 @@ async function makeGuess(
 }
 
 const incrementScore = async (_userAddress: string, _contestant: number) => {
-  const incrementScorePromise = new Promise<void>(function (resolve, reject) {
+  const incrementScorePromise = new Promise(function (resolve, reject) {
     let incrementScoreQuery = `
       UPDATE
         skipping_stones
@@ -354,7 +364,8 @@ export async function startSkippingStones(
     connection.query(
       createNewSkippingStoneQuery,
       newSkippingStoneGameObj,
-      async (error, results, fields) => {
+      async (error, resultsUntyped) => {
+        let results = resultsUntyped as ResultSetHeader;
         if (results) {
           const insertedId = results.insertId;
           const addCardResult = await getAddCardPromise(insertedId);
@@ -507,7 +518,8 @@ function getAllDidPassRecordsPromise() {
       if (err) {
         reject(err);
       } else {
-        resolve(result);
+        const resultsTyped = result as CompletedSkippingStonesRecord[];
+        resolve(resultsTyped);
       }
     });
   });
@@ -533,7 +545,8 @@ function getUserDidPassRecordsPromise(userAddress: string) {
       if (err) {
         reject(err);
       } else {
-        resolve(result);
+        const resultsTyped = result as CompletedSkippingStonesRecord[];
+        resolve(resultsTyped);
       }
     });
   });
@@ -592,7 +605,8 @@ function getIsSkippingStonesRunningPromise(gameId: number) {
         console.error(err, "getIsSkippingStonesRunningPromise-err");
       }
       if (result) {
-        resolve(result[0].is_skipping_stones_running);
+        const resultsTyped = result as IsRunning;
+        resolve(resultsTyped[0].is_skipping_stones_running);
       }
     });
   });

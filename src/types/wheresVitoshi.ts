@@ -35,6 +35,12 @@ interface wheresVitoshiGuessPointsI {
   Wratio: number;
 }
 
+export type GameScore = [{ guesses: number; play_time: number | null }];
+
+export type Start_Time = [{ start_time: number }];
+
+export type ImgNum = [{ img_num: number }];
+
 export function isWheresVitoshiGuessReq(
   obj: any
 ): obj is WheresVitoshiGuessReq {

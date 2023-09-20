@@ -91,8 +91,9 @@ export class Minesweeper {
             return;
           }
 
-          if (results && results.length > 0) {
-            const { score, play_time } = results[0];
+          if (results && Array.isArray(results) && results.length > 0) {
+            const resultsTyped = results as Score[];
+            const { score, play_time } = resultsTyped[0];
             resolve({ score, play_time });
           } else {
             resolve(undefined);
@@ -124,7 +125,8 @@ export class Minesweeper {
           console.error(err, "getSliderScore err");
           reject(err);
         } else {
-          resolve(result);
+          const result_Typed = result as CompletedMinesweeperRecord[];
+          resolve(result_Typed);
         }
       });
     });
@@ -158,7 +160,8 @@ export class Minesweeper {
             console.error(err, "getUserSliderScores err");
             reject(err);
           } else {
-            resolve(result);
+            const resultsTyped = result as CompletedMinesweeperRecord[];
+            resolve(resultsTyped);
           }
         }
       );
@@ -439,7 +442,7 @@ export class Minesweeper {
           reject(error);
           return;
         }
-        resolve(results);
+        resolve(results as T[]);
       });
     });
   }
@@ -567,7 +570,7 @@ export class Minesweeper {
     _contestant: number
   ): Promise<true> => {
     try {
-      const abandonGamePromise = new Promise<void>(function (resolve, reject) {
+      const abandonGamePromise = new Promise(function (resolve, reject) {
         const abandoneGameQuery = `
           UPDATE
             minesweeper

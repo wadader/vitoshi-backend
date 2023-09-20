@@ -1,4 +1,4 @@
-import mysql from "mysql";
+import mysql from "mysql2";
 import { connection } from "../database/database";
 
 export class Login {
@@ -68,7 +68,7 @@ WHERE
           reject(err);
         }
         if (result) {
-          resolve(result);
+          resolve(result as { nonce: string }[]);
         }
       });
     });

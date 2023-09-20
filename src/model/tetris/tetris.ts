@@ -1,4 +1,4 @@
-import { OkPacket } from "mysql";
+import { OkPacket, ResultSetHeader } from "mysql2";
 import { connection } from "../../database/database";
 import {
   ActiveTetriminoState,
@@ -98,7 +98,7 @@ export class Tetris {
 
     // Insert record into tetris_game table
     const tetrisGameQuery = `INSERT INTO tetris_game (user_address, contestant, game_identifier, start_time) VALUES (?, ?, ?, ?)`;
-    const gameInsertResult = await new Promise<OkPacket>((resolve, reject) => {
+    const gameInsertResult = await new Promise<ResultSetHeader>((resolve, reject) => {
       connection.query(
         tetrisGameQuery,
         [userAddress, contestant, game_identifier, Date.now()],
@@ -108,7 +108,7 @@ export class Tetris {
             reject(error);
             return;
           }
-          resolve(results);
+          resolve(results as ResultSetHeader);
         }
       );
     });
@@ -134,8 +134,8 @@ export class Tetris {
             return;
           }
 
-          if (results && results.length > 0) {
-            const { total_score, play_time } = results[0];
+          if (results && (Array.isArray(results) && results.length > 0)) {
+            const { total_score, play_time } = results[0] as Score;
             resolve({ total_score, play_time });
           } else {
             resolve(undefined);

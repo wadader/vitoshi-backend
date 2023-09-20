@@ -2,7 +2,15 @@ import { NextFunction, Request, Response } from "express";
 import { connection } from "../../../database/database";
 import { env_Vars } from "../../../config/config";
 import { NoGameForContestant } from "../../../types/error";
-import { CompletedSliderRecord } from "../../../types/slider";
+import {
+  CompletedSliderRecord,
+  ContestantScore,
+  Is_SliderRunning,
+  SliderPieces,
+  Start_Time,
+  TimesClicked,
+} from "../../../types/slider";
+import { ResultSetHeader } from "mysql2";
 
 export const startSlider = async (
   req: Request,
@@ -202,7 +210,8 @@ const getAllSliderScoresFunc = async () => {
           console.error(err, "getSliderScore err");
           reject(err);
         } else {
-          resolve(result);
+          const resultsTyped = result as CompletedSliderRecord[];
+          resolve(resultsTyped);
         }
       });
     }
@@ -236,7 +245,8 @@ const getUserSliderScoresFunc = async (userAddress: string) => {
             console.error(err, "getUserSliderScores err");
             reject(err);
           } else {
-            resolve(result);
+            const resultsTyped = result as CompletedSliderRecord[];
+            resolve(resultsTyped);
           }
         }
       );
@@ -282,7 +292,7 @@ const abandonSliderGame = async (_userAddress: string, _contestant: number) => {
   const isSliderRunning = await getIsSliderRunning(_userAddress, _contestant);
 
   if (isSliderRunning) {
-    const abandonGamePromise = new Promise<void>(function (resolve, reject) {
+    const abandonGamePromise = new Promise(function (resolve, reject) {
       const abandonSliderGameQuery = `UPDATE 
           slider
         SET
@@ -308,9 +318,10 @@ const abandonSliderGame = async (_userAddress: string, _contestant: number) => {
 };
 
 const getContestantScore = async (_contestant: number) => {
-  const getSliderGameScorePromise = new Promise<
-    [{ times_clicked: number; play_time: number | null }]
-  >(function (resolve, reject) {
+  const getSliderGameScorePromise = new Promise<ContestantScore>(function (
+    resolve,
+    reject
+  ) {
     const getSliderGameScoreQuery = `
       SELECT 
         times_clicked, play_time
@@ -329,7 +340,8 @@ const getContestantScore = async (_contestant: number) => {
           reject(err);
         }
         if (result) {
-          resolve(result);
+          const resultsTyped = result as ContestantScore;
+          resolve(resultsTyped);
         }
       }
     );
@@ -341,9 +353,10 @@ const getContestantScore = async (_contestant: number) => {
 };
 
 const getSliderScoreForContestant = async (_contestant: number) => {
-  const getSliderScorePromise = new Promise<
-    [{ times_clicked: number; play_time: number | null }]
-  >(function (resolve, reject) {
+  const getSliderScorePromise = new Promise<ContestantScore>(function (
+    resolve,
+    reject
+  ) {
     const getSliderGameScoreQuery = `
       SELECT 
         times_clicked, play_time
@@ -361,7 +374,8 @@ const getSliderScoreForContestant = async (_contestant: number) => {
           reject(err);
         }
         if (result) {
-          resolve(result);
+          const resultsTyped = result as ContestantScore;
+          resolve(resultsTyped);
         }
       }
     );
@@ -376,9 +390,10 @@ const getSliderTimesClickedForRunningGames = async (
   _userAddress: string,
   _contestant: number
 ) => {
-  const getSliderGameTimesClickedPromise = new Promise<
-    [{ times_clicked: number }]
-  >(function (resolve, reject) {
+  const getSliderGameTimesClickedPromise = new Promise<TimesClicked>(function (
+    resolve,
+    reject
+  ) {
     const getSliderGameScoreQuery = `
       SELECT 
         times_clicked
@@ -396,7 +411,8 @@ const getSliderTimesClickedForRunningGames = async (
           reject(err);
         }
         if (result) {
-          resolve(result);
+          const resultsTyped = result as TimesClicked;
+          resolve(resultsTyped);
         }
       }
     );
@@ -493,9 +509,10 @@ const createSliderGameThenGetGameDetails = async (
     connection.query(
       createSliderGameQuery,
       sliderGameValue,
-      async function (error, results, fields) {
+      async function (error, resultsUntyped, fields) {
         if (error) return reject(error);
-        if (results) {
+        if (resultsUntyped) {
+          const results = resultsUntyped as ResultSetHeader;
           const createdSliderGameId = results.insertId;
           const sliderGridArr = await populateSliderGrid(createdSliderGameId);
 
@@ -518,10 +535,7 @@ const createSliderGameThenGetGameDetails = async (
 };
 
 const createSliderGridTableIfNotExists = async () => {
-  let createSliderGridTablePromise = new Promise<void>(function (
-    resolve,
-    reject
-  ) {
+  let createSliderGridTablePromise = new Promise(function (resolve, reject) {
     const createSliderGridTableQuery = `CREATE TABLE IF NOT EXISTS slider_grid (
       slider_grid_piece_id INT AUTO_INCREMENT PRIMARY KEY,
       slider_piece_number INT NOT NULL,
@@ -582,7 +596,7 @@ const incrementSliderTimesClicked = async (
   _userAddress: string,
   _contestant: number
 ) => {
-  const incrementSliderTimesClickedPromise = new Promise<void>(function (
+  const incrementSliderTimesClickedPromise = new Promise(function (
     resolve,
     reject
   ) {
@@ -611,9 +625,10 @@ const getIsSliderRunning = async (
   _userAddress: string,
   _contestant: number
 ) => {
-  const getIsSliderRunningPromise = new Promise<
-    [{ is_slider_running: boolean }]
-  >(function (resolve, reject) {
+  const getIsSliderRunningPromise = new Promise<Is_SliderRunning>(function (
+    resolve,
+    reject
+  ) {
     const getIsSliderRunningQuery = `
         SELECT 
           is_slider_running
@@ -626,9 +641,12 @@ const getIsSliderRunning = async (
     connection.query(
       getIsSliderRunningQuery,
       [_userAddress, _contestant],
-      function (error, results) {
+      function (error, resultsUntyped) {
         if (error) reject(error);
-        if (results) resolve(results);
+        if (resultsUntyped) {
+          const results = resultsUntyped as Is_SliderRunning;
+          resolve(results);
+        }
       }
     );
   });
@@ -752,9 +770,10 @@ function isSolvable(numbers: number[]): boolean {
 }
 
 async function getSliderPieces(slider_game_id: number) {
-  let getSliderPiecesPromise = new Promise<
-    { slider_piece_number: number; slider_zone_number: number }[]
-  >(function (resolve, reject) {
+  let getSliderPiecesPromise = new Promise<SliderPieces>(function (
+    resolve,
+    reject
+  ) {
     let getSliderPiecesQuery = `
   SELECT
     slider_piece_number, slider_zone_number
@@ -768,7 +787,10 @@ async function getSliderPieces(slider_game_id: number) {
       [slider_game_id],
       function (error, results) {
         if (error) reject(error);
-        if (results) resolve(results);
+        if (results) {
+          const resultsTyped = results as SliderPieces;
+          resolve(resultsTyped);
+        }
       }
     );
   });
@@ -782,21 +804,25 @@ const completeSliderThenGetPlayTime = async (
   _contestant: number
 ) => {
   try {
-    const getSliderGameStartTimePromise = new Promise<[{ start_time: number }]>(
-      function (resolve, reject) {
-        const getStartTimeQuery =
-          "SELECT start_time FROM slider WHERE user_address = ? AND contestant=?";
+    const getSliderGameStartTimePromise = new Promise<Start_Time>(function (
+      resolve,
+      reject
+    ) {
+      const getStartTimeQuery =
+        "SELECT start_time FROM slider WHERE user_address = ? AND contestant=?";
 
-        connection.query(
-          getStartTimeQuery,
-          [_userAddress, _contestant],
-          function (error, results) {
-            if (error) reject(error);
-            if (results) resolve(results);
+      connection.query(
+        getStartTimeQuery,
+        [_userAddress, _contestant],
+        function (error, results) {
+          if (error) reject(error);
+          if (results) {
+            const resultsTyped = results as Start_Time;
+            resolve(resultsTyped);
           }
-        );
-      }
-    );
+        }
+      );
+    });
 
     const startTimeResponse = await getSliderGameStartTimePromise;
 
@@ -805,10 +831,7 @@ const completeSliderThenGetPlayTime = async (
     const endTime = Date.now();
     const playTime = endTime - startTime;
 
-    const completeSliderGamePromise = new Promise<void>(function (
-      resolve,
-      reject
-    ) {
+    const completeSliderGamePromise = new Promise(function (resolve, reject) {
       const completeGameQuery =
         "UPDATE slider SET is_slider_running = 0, end_time = ?, play_time =? WHERE user_address = ? AND contestant=?";
 
@@ -817,7 +840,9 @@ const completeSliderThenGetPlayTime = async (
         [endTime, playTime, _userAddress, _contestant],
         function (error, results, fields) {
           if (error) reject(error);
-          resolve(results);
+          else {
+            resolve(results);
+          }
         }
       );
     });

@@ -1,8 +1,12 @@
+import { ResultSetHeader } from "mysql2";
 import { connection } from "../../../database/database";
 import {
   WheresVitoshiRecord,
   WheresVitoshiGuessReq,
   CompletedWheresVitoshiRecord,
+  GameScore,
+  Start_Time,
+  ImgNum,
 } from "../../../types/wheresVitoshi";
 import { Img } from "./wvImage";
 
@@ -103,7 +107,8 @@ class wheresVitoshiClass {
       connection.query(
         "INSERT INTO wheres_vitoshi SET ?",
         wheresVitoshiRecord,
-        (error, results) => {
+        (error, resultsUntyped) => {
+          const results = resultsUntyped as ResultSetHeader;
           if (error) {
             reject(error);
           } else {
@@ -156,7 +161,10 @@ class wheresVitoshiClass {
       connection.query(getDidPass, function (err, result) {
         if (err) {
           reject(err);
-        } else resolve(result);
+        } else {
+          const resultsTyped = result as CompletedWheresVitoshiRecord[];
+          resolve(resultsTyped);
+        }
       });
     });
     return getAllCompletedGamesPromise;
@@ -185,7 +193,8 @@ class wheresVitoshiClass {
           if (err) {
             reject(err);
           } else {
-            resolve(result);
+            const resultsTyped = result as CompletedWheresVitoshiRecord[];
+            resolve(resultsTyped);
           }
         }
       );
@@ -233,10 +242,13 @@ class wheresVitoshiClass {
         (error, results) => {
           if (error) {
             reject(error);
-          } else if (!results || !results.length) {
+          } else if (!results || (Array.isArray(results) && !results.length)) {
             resolve(undefined);
           } else {
-            resolve(results[0].wheres_vitoshi_game_id);
+            const result_Typed = results as [
+              { wheres_vitoshi_game_id: number }
+            ];
+            resolve(result_Typed[0].wheres_vitoshi_game_id);
           }
         }
       );
@@ -261,9 +273,13 @@ class wheresVitoshiClass {
         isGameRunningRunningQuery,
         [userAddress, gameId],
         function (err, result) {
-          if (err) {
-            reject(err);
-          } else resolve(result[0].is_wheres_vitoshi_running);
+          if (err) reject(err);
+          else {
+            const result_Typed = result as [
+              { is_wheres_vitoshi_running: boolean }
+            ];
+            resolve(result_Typed[0].is_wheres_vitoshi_running);
+          }
         }
       );
     });
@@ -271,9 +287,10 @@ class wheresVitoshiClass {
   }
 
   getGamesByContestant = async (_contestant: number) => {
-    const getGamesByUserPromise = new Promise<
-      [{ guesses: number; play_time: number | null }] | []
-    >(function (resolve, reject) {
+    const getGamesByUserPromise = new Promise<GameScore | []>(function (
+      resolve,
+      reject
+    ) {
       const getWheresVitoshiGamesQuery = `
     SELECT
       guesses,play_time
@@ -292,7 +309,8 @@ class wheresVitoshiClass {
             reject(err);
           } else {
             if (result) {
-              resolve(result);
+              const resultsTyped = result as GameScore;
+              resolve(resultsTyped);
             }
           }
         }
@@ -347,7 +365,10 @@ class wheresVitoshiClass {
 
       connection.query(getStartTimeQuery, [gameId], function (error, results) {
         if (error) reject(error);
-        if (results) resolve(results[0].start_time);
+        if (results) {
+          const resultsTyped = results as Start_Time;
+          resolve(resultsTyped[0].start_time);
+        }
       });
     });
 
@@ -415,16 +436,17 @@ class wheresVitoshiClass {
       wheres_vitoshi_game_id = ?`;
     const values = [gameId];
     return new Promise((resolve, reject) => {
-      connection.query(sql, values, (error, results: WheresVitoshiRecord[]) => {
+      connection.query(sql, values, (error, results) => {
         if (error) {
           reject(error);
         }
         // console.log(results, "getImgNumByUserAndGame");
-        if (results && results.length === 0) {
+        if (results && Array.isArray(results) && results.length === 0) {
           reject(new Error("Record not found"));
           return;
         }
-        resolve(results[0].img_num);
+        const resultsTyped = results as ImgNum;
+        resolve(resultsTyped[0].img_num);
       });
     });
   }

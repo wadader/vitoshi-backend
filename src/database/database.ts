@@ -1,7 +1,7 @@
-import mysql from "mysql";
+import mysql, { createConnection } from "mysql2";
 import { env_Vars } from "../config/config";
 
-export const connection = mysql.createConnection({
+export const connection = createConnection({
   host: env_Vars.Db.HOST,
   user: env_Vars.Db.USER,
   password: env_Vars.Db.PASSWORD,

@@ -3,6 +3,7 @@ import {
   ClientToServerEvents,
   ServerToClientEvents,
   SocketData,
+  SocketUser,
   TypedIo,
   TypedSocket,
 } from "../../../../types/socket";
@@ -16,6 +17,7 @@ import {
   queueRotate,
   startGame,
 } from "../tetris";
+import { User } from "@thirdweb-dev/auth";
 
 export class Io {
   io: TypedIo;
@@ -96,9 +98,10 @@ export class Io {
           return socketNext(authErr);
         }
 
-        const getUserForGame = new Promise<
-          { user_address: string; contestant: number }[]
-        >(function (resolve, reject) {
+        const getUserForGame = new Promise<SocketUser>(function (
+          resolve,
+          reject
+        ) {
           connection.query(
             `SELECT
                   user_address,contestant
@@ -112,7 +115,8 @@ export class Io {
                 console.error("error-1:", error);
                 return reject(error);
               } else {
-                resolve(results);
+                const resultsTyped = results as SocketUser;
+                resolve(resultsTyped);
               }
             }
           );
