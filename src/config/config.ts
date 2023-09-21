@@ -1,3 +1,4 @@
+import { GameLock } from "../controllers/headToHead/headToHead";
 import { EnvClassConstructorArgs } from "../types/config";
 import { Env_Vars } from "./env";
 import * as dotenv from "dotenv"; // see https://github.com/motdotla/dotenv#how-do-i-use-dotenv-with-import
@@ -16,22 +17,25 @@ const envArg: EnvClassConstructorArgs = {
       process.env.WORDLE_ATTEMPTS_PER_TIME_PERIOD,
     WORLDE_TIME_PERIOD_IN_HOURS: process.env.WORLDE_TIME_PERIOD_IN_HOURS,
   },
-  DbEnv: {
+  dbEnv: {
     HOST: process.env.DB_HOST,
     USER: process.env.DB_USER,
     PASSWORD: process.env.DB_PASSWORD,
     NAME: process.env.DB_DATABASE_NAME,
     PORT: process.env.DB_PORT,
   },
-  AuthEnv: {
+  authEnv: {
     THIRDWEB_AUTH_PRIVATE_KEY: process.env.THIRDWEB_AUTH_PRIVATE_KEY,
     THIRDWEB_AUTH_DOMAIN: process.env.THIRDWEB_AUTH_DOMAIN,
     CHAINID: process.env.CHAINID,
   },
-  Alchemy: {
+  alchemyEnv: {
     API_KEY: process.env.ALCHEMY_API_KEY,
+    ALCHEMY_SEPOLIA_URL: process.env.ALCHEMY_SEPOLIA_URL,
   },
 };
 
 //? will env_Vars be created again each time I use the exported env_Vars
 export const env_Vars = new Env_Vars(envArg);
+
+export const gameLock = new GameLock();
