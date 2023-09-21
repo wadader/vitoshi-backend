@@ -6,3 +6,7 @@ be_w_6.zip
 trace_folder/
 profile
 uploads/*
+
+
+#ignore typechain generations
+src/contracts
