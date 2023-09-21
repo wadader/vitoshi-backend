@@ -10,7 +10,7 @@ import {
 } from "../../types/error";
 
 import { ProfileRecordWithLocation } from "../../types/player";
-import { OkPacket, ResultSetHeader } from "mysql2";
+import { ResultSetHeader } from "mysql2";
 
 class Profiles {
   constructor() {
