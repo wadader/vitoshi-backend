@@ -1,4 +1,3 @@
-import { GameLock } from "../controllers/headToHead/headToHead";
 import { EnvClassConstructorArgs } from "../types/config";
 import { Env_Vars } from "./env";
 import * as dotenv from "dotenv"; // see https://github.com/motdotla/dotenv#how-do-i-use-dotenv-with-import
@@ -38,4 +37,5 @@ const envArg: EnvClassConstructorArgs = {
 //? will env_Vars be created again each time I use the exported env_Vars
 export const env_Vars = new Env_Vars(envArg);
 
-export const gameLock = new GameLock();
+export const error500Message =
+  "Something went wrong. Please try again as later";

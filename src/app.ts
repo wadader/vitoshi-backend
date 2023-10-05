@@ -1,7 +1,6 @@
 import express from "express";
 import { Request, Response } from "express";
 import cors from "cors";
-import { connection } from "./database/database";
 import { env_Vars } from "./config/config";
 import {
   authMiddleware,
@@ -10,6 +9,8 @@ import {
 
 import { wordleRouter } from "./routes/wordle_routes";
 import { profileRouter } from "./routes/profile_route";
+import { headToHeadRouter } from "./routes/headToHead";
+import { HeadToHeadIo } from "./controllers/headToHead/socket";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -29,7 +30,7 @@ const serveImagesMw = express.static("uploads/imgs/public/user-avatars");
 app.use("/public", serveImagesMw);
 
 export const corsOptions: cors.CorsOptions = {
-  origin: `https://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
+  origin: `http://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
   credentials: true,
 };
 
@@ -39,6 +40,7 @@ app.use(cors(corsOptions));
 app.use(authMiddleware);
 
 app.use("/api/wordle", wordleRouter);
+app.use("/api/headToHead", headToHeadRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/profile", profileRouter);
 
@@ -47,12 +49,14 @@ app.get("*", function (req: Request, res: Response) {
   res.status(404).json({ status: "404" });
 });
 
-const dbConnection = connection;
-
 // railway provides this PORT directly
 const PORT = process.env.PORT || env_Vars.App.BACKEND_PORT;
 
+let headToHeadIo: HeadToHeadIo;
+
 const express_Server = app.listen(PORT, () => {
   console.log(`Server listening on ${PORT} - wordle standalone-v6`);
-  // const io = new Io(express_Server);
+  headToHeadIo = new HeadToHeadIo(express_Server);
 });
+
+export { headToHeadIo };

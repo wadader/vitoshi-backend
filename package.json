@@ -14,11 +14,11 @@
     "socket.io": "^4.6.1"
   },
   "scripts": {
-    "dev": "nodemon --inspect -q build/app.js",
+    "dev": "nodemon src/app.ts",
     "build": "npx tsc",
     "start": "node build/app.js",
-    "postinstall": "typechain --target ethers-v5 --node16-modules --out-dir src/contracts './src/artifacts/*_contract.json'"
-
+    "postinstall": "typechain --target ethers-v5 --out-dir src/contracts './src/artifacts/*_contract.json'",
+    "migrate": "yarn drizzle-kit generate:mysql --schema=./src/database/schema/"
   },
   "devDependencies": {
     "@typechain/ethers-v5": "^11.1.1",

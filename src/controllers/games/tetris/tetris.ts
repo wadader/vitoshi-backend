@@ -2,8 +2,8 @@ import { Request, Response } from "express";
 
 import { NoGameForContestant } from "../../../types/error";
 import { Tetris } from "../../../model/tetris/tetris";
-import { TypedSocket } from "../../../types/socket";
 import { Grid } from "../../../types/tetris";
+import { Tetris_Io, Tetris_Socket } from "../../../types/tetris_socket";
 
 const GRID_WIDTH = 10;
 const GRID_HEIGHT = 20;
@@ -70,7 +70,7 @@ export const getTetrisScoreEndpoint = async (req: Request, res: Response) => {
   }
 };
 
-export async function startGame(gameId: number, socket: TypedSocket) {
+export async function startGame(gameId: number, socket: Tetris_Socket) {
   try {
     const updatedGrid = tetris.generateTetrominoAndGetUpdatedGrid(gameId);
 
@@ -117,7 +117,7 @@ export async function queueRotate(gameId: number) {
 
 let i = 0;
 
-async function gameTick(gameId: number, socket: TypedSocket) {
+async function gameTick(gameId: number, socket: Tetris_Socket) {
   try {
     let updatedTetrisGrid: Grid | undefined;
     const baseTickSpeed = tetris.gameIdToTickSpeed.get(gameId);

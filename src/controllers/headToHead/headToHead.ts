@@ -1,7 +1,28 @@
 import { ethers } from "ethers";
 import { GAME_LOCK } from "./consts";
 import { GameLock_contract, GameLock_contract__factory } from "../../contracts";
-import { env_Vars } from "../../config/config";
+import { env_Vars, error500Message } from "../../config/config";
+import { drizzleDb } from "../../database/database";
+import {
+  createGameRequests,
+  createdGames,
+} from "../../database/schema/headToHead";
+import {
+  CreateGameRequestResponse,
+  GameType,
+  Hash,
+  isCreateGameRequestBody,
+  isHash,
+} from "../../types/headToHead";
+import { NextFunction, Request, Response } from "express";
+import { getCreatedGameWithHash } from "../../model/headToHead/createdGame";
+import {
+  addCreatedGameToCreateGameRequest,
+  getCreateGameRequestWithHash,
+} from "../../model/headToHead/createGameRequest";
+import { encryptor } from "../../utils/Encryption";
+import { HeadToHeadIo } from "./socket";
+import { headToHeadIo } from "../../app";
 
 class GameLock {
   constructor() {
@@ -19,11 +40,36 @@ class GameLock {
 
     this.gameLockContract.on(
       this.gameLockContract.filters["gameCreated"](),
-      (gameId, creator, c) => {
-        console.log("--gameCreated--");
-        console.log("gameId:", gameId);
-        console.log("creator:", creator);
+      (_gameId, _creator, c) => {
+        console.log("--gameCreated event emitted--");
+        console.log("gameId:", _gameId);
+        console.log("creator:", _creator);
         console.log("c:", c);
+
+        const txHash = c.transactionHash;
+
+        if (!isHash(txHash)) {
+          console.error("tx hash of created game is invalid:", txHash);
+          return;
+        }
+
+        drizzleDb
+          .insert(createdGames)
+          .values({
+            hash: c.transactionHash,
+            creatorWallet: _creator,
+            gameId: _gameId.toNumber(),
+          })
+          .then(async () => {
+            const gameReq = await getCreateGameRequestWithHash(txHash);
+
+            if (gameReq === undefined) return;
+            await addCreatedGameToCreateGameRequest(txHash, gameReq.id);
+
+            headToHeadIo.io
+              .to(gameReq.gameIdentifier)
+              .emit("headToHead:gameCreated-confirmed");
+          });
       }
     );
 
@@ -38,9 +84,74 @@ class GameLock {
     );
   }
 
-  gameLockContract: GameLock_contract;
+  protected gameLockContract: GameLock_contract;
 }
 
-export { GameLock };
+const gameLock = new GameLock();
 
-const numArray: number[] = [];
+export async function createGameRequest(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const createGameRequest = req.body as unknown;
+
+    console.log(
+      "createGameRequest received-createGameRequest:",
+      createGameRequest
+    );
+
+    if (!isCreateGameRequestBody(createGameRequest))
+      return res
+        .status(400)
+        .json({ message: "create game request incomplete/invalid" });
+
+    if (createGameRequest.creatorWallet != req.body.userAddress)
+      return res.status(401).json({ message: "creator not same as user" });
+
+    const createdGameId = await getCreatedGameWithHash(
+      createGameRequest.txHash
+    );
+
+    const gameIdentifier = await insertCreateGameRequestAndGetIdentifier(
+      createGameRequest.gameType,
+      createGameRequest.txHash,
+      createGameRequest.creatorWallet,
+      createdGameId
+    );
+
+    const createGameRequestResponse: CreateGameRequestResponse = {
+      createGameRequestCreated: true,
+      gameIdentifier,
+    };
+
+    return res.status(201).json(createGameRequestResponse);
+  } catch (e) {
+    console.error("createGameRequest-error:", e);
+    res.status(500).json({ message: error500Message });
+  }
+}
+
+async function insertCreateGameRequestAndGetIdentifier(
+  _gameType: GameType,
+  _txHash: string,
+  _creatorWallet: string,
+  _createdGameId?: number
+) {
+  const gameIdentifierString = `${_txHash}_${_creatorWallet}`;
+  const game_identifier = encryptor
+    .encrypt(Buffer.from(gameIdentifierString))
+    .toString();
+
+  await drizzleDb.insert(createGameRequests).values({
+    gameType: _gameType,
+    hash: _txHash,
+    creatorWallet: _creatorWallet,
+    isCreated: _createdGameId ? true : false,
+    createdGame: _createdGameId,
+    gameIdentifier: game_identifier,
+  });
+
+  return game_identifier;
+}

@@ -1,12 +1,12 @@
 import { Server } from "socket.io";
 import {
-  ClientToServerEvents,
-  ServerToClientEvents,
-  SocketData,
+  Tetris_ClientToServerEvents,
+  Tetris_ServerToClientEvents,
+  Tetris_SocketData,
   SocketUser,
-  TypedIo,
-  TypedSocket,
-} from "../../../../types/socket";
+  Tetris_Io,
+  Tetris_Socket,
+} from "../../../../types/tetris_socket";
 import { DefaultEventsMap } from "socket.io/dist/typed-events";
 import { Server as httpServer } from "http";
 import { corsOptions } from "../../../../app";
@@ -17,22 +17,21 @@ import {
   queueRotate,
   startGame,
 } from "../tetris";
-import { User } from "@thirdweb-dev/auth";
 
 export class Io {
-  io: TypedIo;
+  io: Tetris_Io;
   constructor(express_Server: httpServer) {
     console.log("constructing io: this messsage should only appear once");
     this.io = new Server<
-      ClientToServerEvents,
-      ServerToClientEvents,
+      Tetris_ClientToServerEvents,
+      Tetris_ServerToClientEvents,
       DefaultEventsMap,
-      SocketData
+      Tetris_SocketData
     >(express_Server, {
       cors: corsOptions,
     });
 
-    const registerSocketTetrisHandlers = (socket: TypedSocket) => {
+    const registerSocketTetrisHandlers = (socket: Tetris_Socket) => {
       const createdTetrisGameId = socket.data.createdTetrisGameId;
 
       if (createdTetrisGameId === undefined) throw "socket details missing";
@@ -58,7 +57,7 @@ export class Io {
       });
     };
 
-    const onConnection = (socket: TypedSocket) => {
+    const onConnection = (socket: Tetris_Socket) => {
       socket.on("disconnect", (reason) => {
         console.log(socket.id, reason, "id, disconnect reason");
         if (reason === "server namespace disconnect") return;
