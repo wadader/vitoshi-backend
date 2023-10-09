@@ -13,16 +13,18 @@ import {
   Hash,
   isCreateGameRequestBody,
   isHash,
+  isWallet,
 } from "../../types/headToHead";
 import { NextFunction, Request, Response } from "express";
 import { getCreatedGameWithHash } from "../../model/headToHead/createdGame";
 import {
   addCreatedGameToCreateGameRequest,
-  getCreateGameRequestWithHash,
+  getCreateGameRequest,
 } from "../../model/headToHead/createGameRequest";
 import { encryptor } from "../../utils/Encryption";
-import { HeadToHeadIo } from "./socket";
 import { headToHeadIo } from "../../app";
+import { abi } from "../../artifacts/abi";
+import { HeadToHeadPlayer } from "../../types/headToHead_socket";
 
 class GameLock {
   constructor() {
@@ -40,18 +42,19 @@ class GameLock {
 
     this.gameLockContract.on(
       this.gameLockContract.filters["gameCreated"](),
-      (_gameId, _creator, c) => {
-        console.log("--gameCreated event emitted--");
-        console.log("gameId:", _gameId);
-        console.log("creator:", _creator);
-        console.log("c:", c);
-
+      async (_gameId, _creator, c) => {
         const txHash = c.transactionHash;
 
         if (!isHash(txHash)) {
           console.error("tx hash of created game is invalid:", txHash);
           return;
         }
+
+        const createdGame = await this.gameLockContract.Games(
+          _gameId.toNumber()
+        );
+
+        console.log("createdGame", createdGame);
 
         drizzleDb
           .insert(createdGames)
@@ -61,14 +64,37 @@ class GameLock {
             gameId: _gameId.toNumber(),
           })
           .then(async () => {
-            const gameReq = await getCreateGameRequestWithHash(txHash);
+            const gameReq = await getCreateGameRequest(txHash);
 
             if (gameReq === undefined) return;
             await addCreatedGameToCreateGameRequest(txHash, gameReq.id);
 
-            headToHeadIo.io
-              .to(gameReq.gameIdentifier)
-              .emit("headToHead:gameCreated-confirmed");
+            if (isWallet(gameReq.creatorWallet)) {
+              if (
+                isWallet(_creator) &&
+                isWallet(createdGame.creator.nft_contract) &&
+                isWallet(createdGame.joiner.nft_contract)
+              ) {
+                let creator: HeadToHeadPlayer = {
+                  address: _creator,
+                  nftContract: createdGame.creator.nft_contract,
+                  nftId: createdGame.creator.nft_id.toNumber(),
+                };
+
+                let joinerContract = {
+                  nftContract: createdGame.joiner.nft_contract,
+                };
+
+                headToHeadIo.io
+                  .to(gameReq.gameIdentifier)
+                  .emit(
+                    "headToHead:gameCreated-confirmed",
+                    _gameId.toNumber(),
+                    creator,
+                    joinerContract
+                  );
+              }
+            }
           });
       }
     );
@@ -84,10 +110,10 @@ class GameLock {
     );
   }
 
-  protected gameLockContract: GameLock_contract;
+  public gameLockContract: GameLock_contract;
 }
 
-const gameLock = new GameLock();
+export const gameLock = new GameLock();
 
 export async function createGameRequest(
   req: Request,
@@ -96,11 +122,6 @@ export async function createGameRequest(
 ) {
   try {
     const createGameRequest = req.body as unknown;
-
-    console.log(
-      "createGameRequest received-createGameRequest:",
-      createGameRequest
-    );
 
     if (!isCreateGameRequestBody(createGameRequest))
       return res

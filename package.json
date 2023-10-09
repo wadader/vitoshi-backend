@@ -17,6 +17,7 @@
     "dev": "nodemon src/app.ts",
     "build": "npx tsc",
     "start": "node build/app.js",
+    "inspect": "node --inspect build/app.js",
     "postinstall": "typechain --target ethers-v5 --out-dir src/contracts './src/artifacts/*_contract.json'",
     "migrate": "yarn drizzle-kit generate:mysql --schema=./src/database/schema/"
   },

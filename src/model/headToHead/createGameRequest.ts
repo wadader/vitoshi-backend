@@ -6,10 +6,10 @@ import {
 } from "../../database/schema/headToHead";
 import { Hash } from "../../types/headToHead";
 
-async function getCreateGameRequestWithHash(_txHash: Hash) {
+async function getCreateGameRequest(_txHash: Hash) {
   const foundGame = await drizzleDb.query.createGameRequests.findFirst({
     where: eq(createdGames.hash, _txHash),
-    columns: { id: true, gameIdentifier: true },
+    columns: { id: true, gameIdentifier: true, creatorWallet: true },
   });
   if (foundGame) return foundGame;
 }
@@ -23,4 +23,4 @@ async function addCreatedGameToCreateGameRequest(
     .set({ createdGame: _createdGameId, isCreated: true });
 }
 
-export { getCreateGameRequestWithHash, addCreatedGameToCreateGameRequest };
+export { getCreateGameRequest, addCreatedGameToCreateGameRequest };
