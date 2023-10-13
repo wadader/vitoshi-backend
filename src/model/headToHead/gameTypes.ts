@@ -1,10 +1,18 @@
 import { drizzleDb } from "../../database/database";
+import { gameTypes } from "../../database/schema/headToHead";
 
 import { GameType } from "../../types/headToHead";
 
 export async function areGameTypesDefined() {
   try {
-    const allGameTypes = await drizzleDb.query.gameTypes.findMany();
+    let allGameTypes = await drizzleDb.query.gameTypes.findMany();
+
+    if (allGameTypes.length === 0) {
+      for (let i = 0; i < NUMBER_OF_GAMES; i++) {
+        await drizzleDb.insert(gameTypes).values({ name: GAME_TYPES[i] });
+      }
+      allGameTypes = await drizzleDb.query.gameTypes.findMany();
+    }
 
     if (allGameTypes.length !== NUMBER_OF_GAMES)
       throw "number of game types do not match";
@@ -42,6 +50,5 @@ export async function areGameTypesDefined() {
   }
 }
 
-const NUMBER_OF_GAMES = 2;
-
 const GAME_TYPES: GameType[] = ["wordle", "minesweeper"];
+const NUMBER_OF_GAMES = GAME_TYPES.length;

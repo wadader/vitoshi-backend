@@ -5,7 +5,7 @@ import { Login } from "../../model/login";
 import { profiles } from "../../model/init";
 import { image } from "../images/images";
 
-const logins = new Login();
+// const logins = new Login();
 
 const { authRouter, authMiddleware, getUser } = ThirdwebAuth({
   domain: env_Vars.Auth.THIRDWEB_AUTH_DOMAIN,

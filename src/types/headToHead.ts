@@ -1,44 +1,78 @@
 type Hash = `0x${string & { length: 64 }}`;
-type Wallet = `0x${string & { length: 40 }}`;
+type WalletAddress = `0x${string & { length: 40 }}`;
 
 function isHash(value: string): value is Hash {
   return /^0x[a-fA-F0-9]{64}$/.test(value);
 }
 
-function isWallet(value: string): value is Wallet {
+function isWalletAddress(value: string): value is WalletAddress {
   return /^0x[a-fA-F0-9]{40}$/.test(value);
 }
 
-interface CreateGameRequestBody {
+interface WriteGameRequestBody {
   gameType: GameType;
   txHash: Hash;
-  creatorWallet: Wallet;
+  wallet: WalletAddress;
+}
+
+interface MarkPlayerReqBody {
+  playerType: PlayerType;
+  gameId: number;
 }
 
 interface CreateGameRequestResponse {
-  createGameRequestCreated: boolean;
+  isCreateGameRequestCreated: boolean;
   gameIdentifier: string;
 }
 
-function isCreateGameRequestBody(value: any): value is CreateGameRequestBody {
+interface JoinGameRequestResponse {
+  isJoinGameRequestUpdated: boolean;
+  joinGameIdentifier: string;
+}
+
+function isMarkPlayerReqBody(value: unknown): value is MarkPlayerReqBody {
+  if (typeof value !== "object" || value === null) return false;
+
+  const playerTypeExists =
+    "playerType" in value &&
+    (value.playerType === "creator" || value.playerType === "joiner");
+
+  const gameIdExists = "gameId" in value && typeof value.gameId === "number";
+  return playerTypeExists && gameIdExists;
+}
+
+function isGameRequestBody(value: unknown): value is WriteGameRequestBody {
   if (typeof value !== "object" || value === null) return false;
 
   const gameTypeExists = "gameType" in value && value.gameType === "wordle";
-  const txHashExists = "txHash" in value && isHash(value.txHash);
+  const txHashExists =
+    "txHash" in value &&
+    typeof value.txHash === "string" &&
+    isHash(value.txHash);
   const creatorWalletExists =
-    "creatorWallet" in value && isWallet(value.creatorWallet);
+    "wallet" in value &&
+    typeof value.wallet === "string" &&
+    isWalletAddress(value.wallet);
 
   return gameTypeExists && txHashExists && creatorWalletExists;
 }
 
 type GameType = "wordle" | "minesweeper";
 
+type PlayerType = "creator" | "joiner";
+
 export type {
   Hash,
-  Wallet,
-  CreateGameRequestBody,
+  WalletAddress,
+  PlayerType,
   GameType,
   CreateGameRequestResponse,
+  JoinGameRequestResponse,
 };
 
-export { isWallet, isHash, isCreateGameRequestBody };
+export {
+  isWalletAddress,
+  isHash,
+  isGameRequestBody,
+  isMarkPlayerReqBody,
+};

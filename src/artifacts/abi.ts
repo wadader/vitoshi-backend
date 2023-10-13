@@ -1,4 +1,4 @@
-export const abi = [
+export const gameLockAbiWithErc721 = [
   {
     inputs: [],
     name: "alreadyStarted",

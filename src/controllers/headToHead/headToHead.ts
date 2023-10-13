@@ -3,28 +3,39 @@ import { GAME_LOCK } from "./consts";
 import { GameLock_contract, GameLock_contract__factory } from "../../contracts";
 import { env_Vars, error500Message } from "../../config/config";
 import { drizzleDb } from "../../database/database";
-import {
-  createGameRequests,
-  createdGames,
-} from "../../database/schema/headToHead";
+import { createdGames, joinedGames } from "../../database/schema/headToHead";
 import {
   CreateGameRequestResponse,
-  GameType,
-  Hash,
-  isCreateGameRequestBody,
+  JoinGameRequestResponse,
+  isGameRequestBody,
   isHash,
-  isWallet,
+  isMarkPlayerReqBody,
+  isWalletAddress,
 } from "../../types/headToHead";
 import { NextFunction, Request, Response } from "express";
-import { getCreatedGameWithHash } from "../../model/headToHead/createdGame";
+
 import {
-  addCreatedGameToCreateGameRequest,
-  getCreateGameRequest,
-} from "../../model/headToHead/createGameRequest";
-import { encryptor } from "../../utils/Encryption";
+  addCreatedGameToRequest,
+  // addJoinedGameToRequest,
+  getCreateGameRequestByCreationHash,
+  getGameRequestByJoinHash,
+  getCreatedGame_Id_By_gameId,
+  getJoinedGame_Id_By_gameId,
+  insertCreateGameRequestAndGetIdentifier,
+  getCreatedGameWithHash,
+  join_GameRequestAndGetIdentifier,
+} from "../../model/headToHead/gameRequest";
+
 import { headToHeadIo } from "../../app";
-import { abi } from "../../artifacts/abi";
 import { HeadToHeadPlayer } from "../../types/headToHead_socket";
+import { gameLockAbiWithErc721 } from "../../artifacts/abi";
+import { getHeadToHeadPlayer } from "./socket";
+
+import {
+  getGameRequest_id_FromCreatedGame_GameId,
+  getWalletFromRequestsTable,
+  updatePlayerToReady,
+} from "../../model/headToHead/gameRequest";
 
 class GameLock {
   constructor() {
@@ -40,77 +51,174 @@ class GameLock {
       provider
     );
 
+    this.provider = provider;
+
+    // async function testJoinGameLogs() {
+    //   const receipt = await provider.getTransactionReceipt(
+    //     "0xd2626b2c49cba499a9323bff9f1292a98d7397b2a24fbb848786faabf65c2397"
+    //   );
+    //   let iface = new ethers.utils.Interface(gameLockAbiWithErc721);
+
+    //   let logs = receipt.logs;
+    //   logs.forEach((log, i) => {
+    //     let parsed = iface.parseLog(log);
+    //     if (parsed.signature === "gameJoined(uint256,address)") {
+    //       console.log(`parsed-${i}:`, parsed);
+    //       let args = parsed.args;
+
+    //       console.log("args.gameId:", args.gameId.toNumber());
+    //     }
+    //   });
+    // }
+
+    // testJoinGameLogs();
+
     this.gameLockContract.on(
       this.gameLockContract.filters["gameCreated"](),
-      async (_gameId, _creator, c) => {
-        const txHash = c.transactionHash;
+      async (_gameId, _creator, gameCreatedEvent) => {
+        try {
+          const txHash = gameCreatedEvent.transactionHash;
 
-        if (!isHash(txHash)) {
-          console.error("tx hash of created game is invalid:", txHash);
-          return;
-        }
+          if (!isHash(txHash)) {
+            console.error("tx hash of created game is invalid:", txHash);
+            return;
+          }
 
-        const createdGame = await this.gameLockContract.Games(
-          _gameId.toNumber()
-        );
+          const gameId = _gameId.toNumber();
 
-        console.log("createdGame", createdGame);
+          const createdGame = await this.gameLockContract.Games(gameId);
 
-        drizzleDb
-          .insert(createdGames)
-          .values({
-            hash: c.transactionHash,
+          await drizzleDb.insert(createdGames).values({
+            hash: gameCreatedEvent.transactionHash,
             creatorWallet: _creator,
-            gameId: _gameId.toNumber(),
-          })
-          .then(async () => {
-            const gameReq = await getCreateGameRequest(txHash);
-
-            if (gameReq === undefined) return;
-            await addCreatedGameToCreateGameRequest(txHash, gameReq.id);
-
-            if (isWallet(gameReq.creatorWallet)) {
-              if (
-                isWallet(_creator) &&
-                isWallet(createdGame.creator.nft_contract) &&
-                isWallet(createdGame.joiner.nft_contract)
-              ) {
-                let creator: HeadToHeadPlayer = {
-                  address: _creator,
-                  nftContract: createdGame.creator.nft_contract,
-                  nftId: createdGame.creator.nft_id.toNumber(),
-                };
-
-                let joinerContract = {
-                  nftContract: createdGame.joiner.nft_contract,
-                };
-
-                headToHeadIo.io
-                  .to(gameReq.gameIdentifier)
-                  .emit(
-                    "headToHead:gameCreated-confirmed",
-                    _gameId.toNumber(),
-                    creator,
-                    joinerContract
-                  );
-              }
-            }
+            gameId: gameId,
           });
+
+          const gameReq = await getCreateGameRequestByCreationHash(txHash);
+
+          if (gameReq === undefined) return;
+
+          const idOfCreatedGame = await getCreatedGame_Id_By_gameId(gameId);
+
+          if (idOfCreatedGame === undefined)
+            throw "game should have been created by now, but hasn't";
+
+          await addCreatedGameToRequest(txHash, idOfCreatedGame);
+
+          if (
+            isWalletAddress(_creator) &&
+            isWalletAddress(createdGame.creator.nft_contract) &&
+            isWalletAddress(createdGame.joiner.nft_contract)
+          ) {
+            let creator: HeadToHeadPlayer = {
+              address: _creator,
+              nftContract: createdGame.creator.nft_contract,
+              nftId: createdGame.creator.nft_id.toNumber(),
+            };
+
+            let joinerContract = {
+              nftContract: createdGame.joiner.nft_contract,
+            };
+
+            headToHeadIo.io
+              .to(gameReq.createGameIdentifier)
+              .emit(
+                "headToHead:gameCreated-confirmed",
+                gameId,
+                creator,
+                joinerContract
+              );
+          }
+        } catch (e) {
+          console.error("gameCreated emitted from SC- error", e);
+        }
       }
     );
 
     this.gameLockContract.on(
       this.gameLockContract.filters["gameJoined"](),
-      (gameId, joiner, c) => {
-        console.log("--gameJoined--");
-        console.log("gameId:", gameId);
-        console.log("joiner:", joiner);
-        console.log("c:", c);
+      async (_gameId, _joiner, gameJoinedEvent) => {
+        try {
+          const txHash = gameJoinedEvent.transactionHash;
+
+          if (!isHash(txHash)) {
+            console.error("tx hash of joined game is invalid:", txHash);
+            return;
+          }
+
+          const gameId = _gameId.toNumber();
+          const joinedGame = await this.gameLockContract.Games(gameId);
+
+          await drizzleDb.insert(joinedGames).values({
+            hash: gameJoinedEvent.transactionHash,
+            joinerWallet: _joiner,
+            gameId: gameId,
+          });
+
+          const id_JoinedGame = await getJoinedGame_Id_By_gameId(gameId);
+
+          if (id_JoinedGame === undefined)
+            throw "game should have been joined by now, but hasn't";
+
+          // TODO
+          // await addJoinedGameToRequest(txHash, id_JoinedGame);
+
+          // await      join_GameRequestAndGetIdentifier()
+
+          if (
+            isWalletAddress(_joiner) &&
+            isWalletAddress(joinedGame.creator.nft_contract) &&
+            isWalletAddress(joinedGame.joiner.nft_contract)
+          ) {
+            const creator = getHeadToHeadPlayer(
+              joinedGame.creator.staker,
+              joinedGame.creator.nft_contract,
+              joinedGame.creator.nft_id.toNumber()
+            );
+
+            const joiner = getHeadToHeadPlayer(
+              joinedGame.joiner.staker,
+              joinedGame.joiner.nft_contract,
+              joinedGame.joiner.nft_id.toNumber()
+            );
+
+            const gameReq = await getGameRequestByJoinHash(txHash);
+
+            if (gameReq === undefined)
+              throw "game req should have been updated with join by now";
+
+            if (creator && joiner && gameReq.joinGameIdentifier) {
+              headToHeadIo.io
+                .to(gameReq.joinGameIdentifier)
+                .emit(
+                  "headToHead:gameJoined-confirmed",
+                  _gameId.toNumber(),
+                  creator,
+                  joiner
+                );
+
+              headToHeadIo.io
+                .to(gameReq.createGameIdentifier)
+                .emit(
+                  "headToHead:gameJoined-confirmed",
+                  _gameId.toNumber(),
+                  creator,
+                  joiner
+                );
+            } else
+              console.error(
+                `unexpected error: could not get creator:${creator} or joiner:${joiner}`
+              );
+          }
+        } catch (e) {
+          console.error("gameJoin emitted by SC -error:", e);
+        }
       }
     );
   }
 
   public gameLockContract: GameLock_contract;
+  public provider: ethers.providers.JsonRpcProvider;
 }
 
 export const gameLock = new GameLock();
@@ -123,12 +231,12 @@ export async function createGameRequest(
   try {
     const createGameRequest = req.body as unknown;
 
-    if (!isCreateGameRequestBody(createGameRequest))
+    if (!isGameRequestBody(createGameRequest))
       return res
         .status(400)
         .json({ message: "create game request incomplete/invalid" });
 
-    if (createGameRequest.creatorWallet != req.body.userAddress)
+    if (createGameRequest.wallet != req.body.userAddress)
       return res.status(401).json({ message: "creator not same as user" });
 
     const createdGameId = await getCreatedGameWithHash(
@@ -138,12 +246,12 @@ export async function createGameRequest(
     const gameIdentifier = await insertCreateGameRequestAndGetIdentifier(
       createGameRequest.gameType,
       createGameRequest.txHash,
-      createGameRequest.creatorWallet,
+      createGameRequest.wallet,
       createdGameId
     );
 
     const createGameRequestResponse: CreateGameRequestResponse = {
-      createGameRequestCreated: true,
+      isCreateGameRequestCreated: true,
       gameIdentifier,
     };
 
@@ -154,25 +262,98 @@ export async function createGameRequest(
   }
 }
 
-async function insertCreateGameRequestAndGetIdentifier(
-  _gameType: GameType,
-  _txHash: string,
-  _creatorWallet: string,
-  _createdGameId?: number
+export async function joinGameRequest(
+  req: Request,
+  res: Response,
+  next: NextFunction
 ) {
-  const gameIdentifierString = `${_txHash}_${_creatorWallet}`;
-  const game_identifier = encryptor
-    .encrypt(Buffer.from(gameIdentifierString))
-    .toString();
+  try {
+    const joinGameRequest = req.body as unknown;
 
-  await drizzleDb.insert(createGameRequests).values({
-    gameType: _gameType,
-    hash: _txHash,
-    creatorWallet: _creatorWallet,
-    isCreated: _createdGameId ? true : false,
-    createdGame: _createdGameId,
-    gameIdentifier: game_identifier,
-  });
+    if (!isGameRequestBody(joinGameRequest))
+      return res
+        .status(400)
+        .json({ message: "join game request incomplete/invalid" });
 
-  return game_identifier;
+    if (joinGameRequest.wallet != req.body.userAddress)
+      return res.status(401).json({ message: "creator not same as user" });
+
+    async function getGameIdFromLogs(_joinTxHash: string): Promise<number> {
+      const receipt = await gameLock.provider.getTransactionReceipt(
+        _joinTxHash
+      );
+      let iface = new ethers.utils.Interface(gameLockAbiWithErc721);
+
+      let logs = receipt.logs;
+      for (let i = 0; i < logs.length; i++) {
+        let parsed = iface.parseLog(logs[i]);
+        if (parsed.signature === "gameJoined(uint256,address)") {
+          console.log(`parsed-${i}:`, parsed);
+          let args = parsed.args;
+          return args.gameId.toNumber() as number;
+        }
+      }
+      throw "gameId of joined game not found from logs";
+    }
+
+    let gameId = await getGameIdFromLogs(joinGameRequest.txHash);
+
+    let id = await getGameRequest_id_FromCreatedGame_GameId(gameId);
+
+    if (id === undefined) throw "game not created yet";
+
+    const id_JoinedGame = await getJoinedGame_Id_By_gameId(gameId);
+
+    const gameIdentifier = await join_GameRequestAndGetIdentifier(
+      joinGameRequest.txHash,
+      joinGameRequest.wallet,
+      id,
+      id_JoinedGame
+    );
+
+    const joinGameRequestResponse: JoinGameRequestResponse = {
+      isJoinGameRequestUpdated: true,
+      joinGameIdentifier: gameIdentifier,
+    };
+
+    return res.status(201).json(joinGameRequestResponse);
+  } catch (e) {
+    console.error("joinGameRequest:", e);
+    res.status(500).json({ message: error500Message });
+  }
+}
+
+export async function markPlayerAsReady(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const markPlayerBody = req.body as unknown;
+
+    if (!isMarkPlayerReqBody(markPlayerBody))
+      return res
+        .status(400)
+        .json({ message: "mark player request incomplete/invalid" });
+
+    const { gameId, playerType } = markPlayerBody;
+
+    const matchingWalletAddress = await getWalletFromRequestsTable(
+      gameId,
+      playerType
+    );
+
+    if (
+      !matchingWalletAddress ||
+      matchingWalletAddress !== req.body.userAddress
+    )
+      return res.status(401).json({ message: "user is not specified player" });
+
+    await updatePlayerToReady(gameId, playerType);
+
+    return res.status(204).json({ isMarkReadySuccess: true, playerType });
+  } catch (e) {
+    console.error("markPlayerAsReady-error:", e);
+    res.status(500).json({ message: error500Message });
+  }
 }

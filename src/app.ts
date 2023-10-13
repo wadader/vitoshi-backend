@@ -9,7 +9,7 @@ import {
 
 import { wordleRouter } from "./routes/wordle_routes";
 import { profileRouter } from "./routes/profile_route";
-import { headToHeadRouter } from "./routes/headToHead";
+import { headToHeadRouter } from "./routes/headToHead_route";
 import { HeadToHeadIo } from "./controllers/headToHead/socket";
 
 //port number should be between 49152 & 65535

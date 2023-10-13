@@ -1,4 +1,3 @@
-// import { User } from "@thirdweb-dev/auth";
 import { Server as httpServer } from "http";
 import {
   HeadToHead_SocketData,
@@ -13,12 +12,12 @@ import { Server } from "socket.io";
 import { corsOptions } from "../../app";
 import { drizzleDb } from "../../database/database";
 import {
-  createGameRequests,
+  gameRequests,
   createdGames,
+  joinedGames,
 } from "../../database/schema/headToHead";
 import { eq } from "drizzle-orm";
-// import { getUser } from "../../middleware/authentication/thirdwebAuth";
-import { isWallet } from "../../types/headToHead";
+import { isWalletAddress } from "../../types/headToHead";
 import { gameLock } from "./headToHead";
 
 export class HeadToHeadIo {
@@ -43,12 +42,11 @@ export class HeadToHeadIo {
       });
 
       socket.on("headToHead:gameCreated-request", async (gameIdentifier) => {
-        console.log("headToHead:gameCreated-request -- recieved");
-        const gameRequest = await drizzleDb.query.createGameRequests.findFirst({
-          where: eq(createGameRequests.gameIdentifier, gameIdentifier),
+        const gameRequest = await drizzleDb.query.gameRequests.findFirst({
+          where: eq(gameRequests.createGameIdentifier, gameIdentifier),
           columns: {
             isCreated: true,
-            gameIdentifier: true,
+            createGameIdentifier: true,
             createdGame: true,
           },
         });
@@ -78,12 +76,10 @@ export class HeadToHeadIo {
           const createdGameInSmartContract =
             await gameLock.gameLockContract.Games(createdGameInDb.gameId);
 
-          console.log("createdGameInSmartContract", createdGameInSmartContract);
-
           if (
-            isWallet(createdGameInDb.creatorWallet) &&
-            isWallet(createdGameInSmartContract.creator.nft_contract) &&
-            isWallet(createdGameInSmartContract.joiner.nft_contract)
+            isWalletAddress(createdGameInDb.creatorWallet) &&
+            isWalletAddress(createdGameInSmartContract.creator.nft_contract) &&
+            isWalletAddress(createdGameInSmartContract.joiner.nft_contract)
           ) {
             let creator: HeadToHeadPlayer = {
               address: createdGameInDb.creatorWallet,
@@ -104,42 +100,91 @@ export class HeadToHeadIo {
           }
         }
       });
-      //
-      this.io.use(async (socket, socketNext) => {
-        try {
-          // if (!socket.handshake || !socket.handshake.auth) {
-          //   const authErr = new Error("Socket handshake or auth missing");
-          //   return socketNext(authErr);
-          // }
 
-          // const gameIdentifier = socket.handshake.auth.gameIdentifier;
-          // const headers = socket.handshake.headers;
+      socket.on("headToHead:gameJoined-request", async (gameIdentifier) => {
+        const gameRequest = await drizzleDb.query.gameRequests.findFirst({
+          where: eq(gameRequests.joinGameIdentifier, gameIdentifier),
+          columns: {
+            isJoined: true,
+            createGameIdentifier: true,
+            joinedGame: true,
+            createdGame: true,
+          },
+        });
 
-          // if (gameIdentifier === undefined) {
-          //   const authErr = new Error("auth incomplete");
-          //   return socketNext(authErr);
-          // }
+        // if game hasn't been created yet, joining it is invalid
+        if (!gameRequest || gameRequest.createdGame === null) {
+          socket.emit("headToHead:gameJoined-invalid");
+          socket.disconnect();
+          return;
+        }
 
-          // const creatorWallet =
-          //   await drizzleDb.query.createGameRequests.findFirst({
-          //     where: eq(createGameRequests.gameIdentifier, gameIdentifier),
-          //     columns: {
-          //       creatorWallet: true,
-          //       isCreated: true,
-          //       createdGame: true,
-          //     },
-          //   });
+        if (gameRequest.isJoined === false || gameRequest.joinedGame === null) {
+          socket.join(gameIdentifier);
+          socket.emit("headToHead:gameJoined-pending");
+          return;
+        }
 
-          // if (!creatorWallet) return socketNext(new Error("User not verified"));
+        const joinedGameInDb = await drizzleDb.query.joinedGames.findFirst({
+          where: eq(joinedGames.id, gameRequest.joinedGame),
+          columns: {
+            gameId: true,
+            joinerWallet: true,
+          },
+        });
 
-          socketNext();
-        } catch (err) {
-          console.error(err, "authorizing socket error");
-          const authErr = new Error("authorizing socket error");
-          socketNext(authErr);
+        if (joinedGameInDb) {
+          const createdGameInSmartContract =
+            await gameLock.gameLockContract.Games(joinedGameInDb.gameId);
+
+          const creator = getHeadToHeadPlayer(
+            createdGameInSmartContract.creator.staker,
+            createdGameInSmartContract.creator.nft_contract,
+            createdGameInSmartContract.creator.nft_id.toNumber()
+          );
+
+          const joiner = getHeadToHeadPlayer(
+            createdGameInSmartContract.joiner.staker,
+            createdGameInSmartContract.joiner.nft_contract,
+            createdGameInSmartContract.joiner.nft_id.toNumber()
+          );
+          if (creator && joiner) {
+            socket.emit(
+              "headToHead:gameJoined-confirmed",
+              joinedGameInDb.gameId,
+              creator,
+              joiner
+            );
+
+            this.io
+              .to(gameRequest.createGameIdentifier)
+              .emit(
+                "headToHead:gameJoined-confirmed",
+                joinedGameInDb.gameId,
+                creator,
+                joiner
+              );
+          } else
+            console.error(
+              `unexpected error: could not get creator:${creator} or joiner:${joiner}`
+            );
         }
       });
     };
     this.io.on("connection", onConnection);
   }
+}
+
+export function getHeadToHeadPlayer(
+  _address: string,
+  _nftContract: string,
+  _nftId: number
+): HeadToHeadPlayer | null {
+  if (isWalletAddress(_address) && isWalletAddress(_nftContract))
+    return {
+      address: _address,
+      nftContract: _nftContract,
+      nftId: _nftId,
+    };
+  return null;
 }
