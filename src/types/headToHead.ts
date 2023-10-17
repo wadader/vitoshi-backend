@@ -30,6 +30,11 @@ interface JoinGameRequestResponse {
   joinGameIdentifier: string;
 }
 
+interface processedGame_IDs {
+  createdGame_ID: number;
+  joinedGame_ID: number;
+}
+
 function isMarkPlayerReqBody(value: unknown): value is MarkPlayerReqBody {
   if (typeof value !== "object" || value === null) return false;
 
@@ -66,13 +71,9 @@ export type {
   WalletAddress,
   PlayerType,
   GameType,
+  processedGame_IDs,
   CreateGameRequestResponse,
   JoinGameRequestResponse,
 };
 
-export {
-  isWalletAddress,
-  isHash,
-  isGameRequestBody,
-  isMarkPlayerReqBody,
-};
+export { isWalletAddress, isHash, isGameRequestBody, isMarkPlayerReqBody };

@@ -75,8 +75,12 @@ class Profiles {
                 const sqlMessage = error.message;
                 if (sqlMessage) {
                   const duplicate = extractDuplicate(sqlMessage);
-                  const duplicateError = getErr_Duplicate(duplicate);
-                  reject(duplicateError);
+                  if (duplicate) {
+                    const duplicateError = getErr_Duplicate(duplicate);
+                    reject(duplicateError);
+                  } else {
+                    reject("something went wrong");
+                  }
                 }
               }
             } else {
@@ -208,7 +212,7 @@ function extractDuplicate(sqlMessage: string) {
   if (match) {
     const value = match[1];
     const key = match[2];
-    return { value, key };
+    if (value && key) return { value, key };
   } else {
     throw "duplicate entry message incorrectly formatter";
   }

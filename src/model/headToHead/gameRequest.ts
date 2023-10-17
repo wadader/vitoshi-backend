@@ -4,6 +4,7 @@ import {
   PlayerType,
   WalletAddress,
   isWalletAddress,
+  processedGame_IDs,
 } from "../../types/headToHead";
 import {
   createdGames,
@@ -13,6 +14,8 @@ import {
 import { drizzleDb } from "../../database/database";
 import { and, eq } from "drizzle-orm";
 import { encryptor } from "../../utils/Encryption";
+import { headToHeadIo } from "../../app";
+import { MySqlColumn } from "drizzle-orm/mysql-core";
 
 async function getGameRequest_id_FromCreatedGame_GameId(
   _gameId: number
@@ -23,27 +26,34 @@ async function getGameRequest_id_FromCreatedGame_GameId(
     .innerJoin(createdGames, eq(gameRequests.createdGame, createdGames.id))
     .where(eq(createdGames.gameId, _gameId));
 
-  if (result) return result[0].id;
+  if (result) return result[0] && result[0].id;
 }
 
 async function getWalletFromRequestsTable(
   gameId: number,
   playerType: PlayerType
 ): Promise<undefined | WalletAddress> {
-  let matchingGame: typeof createdGames | typeof joinedGames;
+  let matchingGame:
+    | typeof gameRequests.createdGame
+    | typeof gameRequests.joinedGame;
+
+  console.log(gameId, playerType);
+
+  let matchingGame_ID: number | undefined;
 
   if (playerType === "creator") {
-    matchingGame = createdGames;
+    matchingGame = gameRequests.createdGame;
+    matchingGame_ID = await getCreatedGame_Id_By_gameId(gameId);
   } else {
-    matchingGame = joinedGames;
+    matchingGame = gameRequests.joinedGame;
+    matchingGame_ID = await getJoinedGame_Id_By_gameId(gameId);
+    console.log("matchingGame_ID:", matchingGame_ID);
   }
 
+  if (matchingGame_ID === undefined) return;
+
   const result = await drizzleDb.query.gameRequests.findFirst({
-    where: and(
-      eq(matchingGame.gameId, gameId),
-      eq(gameRequests.isJoined, true)
-    ),
-    with: { joinedGames: true, createdGames: true },
+    where: eq(matchingGame, matchingGame_ID),
     columns: {
       joinerWallet: true,
       creatorWallet: true,
@@ -53,29 +63,29 @@ async function getWalletFromRequestsTable(
   let playerWallet = "";
   if (!result) return;
   if (playerType === "creator") playerWallet = result.creatorWallet;
-
-  if (!result.joinerWallet) return;
-  playerWallet = result.joinerWallet;
+  else {
+    if (!result.joinerWallet) return;
+    playerWallet = result.joinerWallet;
+  }
 
   if (isWalletAddress(playerWallet)) return playerWallet;
   return;
 }
 
-async function updatePlayerToReady(gameId: number, playerType: PlayerType) {
-  let update;
-  if (playerType === "creator") {
-    update = drizzleDb
+async function readyPlayer(ids: processedGame_IDs, _playerType: PlayerType) {
+  const { createdGame_ID, joinedGame_ID } = ids;
+
+  if (_playerType === "creator") {
+    await drizzleDb
       .update(gameRequests)
       .set({ isCreatorReady: true })
-      .where(eq(createdGames.gameId, gameId));
+      .where(eq(gameRequests.createdGame, createdGame_ID));
   } else {
-    update = drizzleDb
+    await drizzleDb
       .update(gameRequests)
       .set({ isJoinerReady: true })
-      .where(eq(joinedGames.gameId, gameId));
+      .where(eq(gameRequests.createdGame, joinedGame_ID));
   }
-
-  await update;
 }
 
 async function join_GameRequestAndGetIdentifier(
@@ -102,13 +112,6 @@ async function join_GameRequestAndGetIdentifier(
 
   return game_identifier;
 }
-
-// async function addJoinedGameToRequest(_joinHash: Hash, _id: number) {
-//   await drizzleDb
-//     .update(gameRequests)
-//     .set({ joinedGame: _id, isJoined: true })
-//     .where(eq(gameRequests.joinHash, _joinHash));
-// }
 
 async function getCreateGameRequestByCreationHash(_creationHash: Hash) {
   const foundGame = await drizzleDb.query.gameRequests.findFirst({
@@ -138,6 +141,27 @@ async function addCreatedGameToRequest(_creationHash: Hash, _id: number) {
     .where(eq(gameRequests.creationHash, _creationHash));
 }
 
+async function addJoinedGameToRequest(_joinHash: Hash, _id: number) {
+  await drizzleDb
+    .update(gameRequests)
+    .set({ joinedGame: _id, isJoined: true })
+    .where(eq(gameRequests.joinHash, _joinHash));
+}
+
+async function getCreatedAndJoined_ID_From_GameID(_gameId: number) {
+  const createdGame_ID_Promise = getCreatedGame_Id_By_gameId(_gameId);
+  const joinedGame_ID_Promise = getJoinedGame_Id_By_gameId(_gameId);
+
+  const [createdGame_ID, joinedGame_ID] = await Promise.all([
+    createdGame_ID_Promise,
+    joinedGame_ID_Promise,
+  ]);
+
+  if (createdGame_ID === undefined || joinedGame_ID === undefined) return false;
+
+  return { createdGame_ID, joinedGame_ID };
+}
+
 async function getCreatedGame_Id_By_gameId(
   _gameId: number
 ): Promise<number | undefined> {
@@ -160,6 +184,32 @@ async function getJoinedGame_Id_By_gameId(
     },
   });
   if (result !== undefined) return result.id;
+}
+
+async function getGameReqById(_id: number) {
+  return await drizzleDb.query.gameRequests.findFirst({
+    where: eq(gameRequests.id, _id),
+  });
+}
+
+async function getIsPlayerReady(
+  ids: processedGame_IDs,
+  playerType: PlayerType
+): Promise<boolean> {
+  let isPlayerReady: boolean | null | undefined;
+  if (playerType === "creator") {
+    const gameReq = await drizzleDb.query.gameRequests.findFirst({
+      where: eq(gameRequests.createdGame, ids.createdGame_ID),
+    });
+    isPlayerReady = gameReq?.isCreatorReady;
+  } else {
+    const gameReq = await drizzleDb.query.gameRequests.findFirst({
+      where: eq(gameRequests.joinedGame, ids.joinedGame_ID),
+    });
+    isPlayerReady = gameReq?.isJoinerReady;
+  }
+  if (isPlayerReady) return true;
+  else return false;
 }
 
 async function insertCreateGameRequestAndGetIdentifier(
@@ -194,17 +244,98 @@ async function getCreatedGameWithHash(
   if (foundGame) return foundGame.id;
 }
 
+async function areAllPlayersReady(ids: processedGame_IDs): Promise<boolean> {
+  // const createdGame_ID_Promise = getCreatedGame_Id_By_gameId(_gameId);
+  // const joinedGame_ID_Promise = getJoinedGame_Id_By_gameId(_gameId);
+
+  // const [createdGame_ID, joinedGame_ID] = await Promise.all([
+  //   createdGame_ID_Promise,
+  //   joinedGame_ID_Promise,
+  // ]);
+
+  // if (createdGame_ID === undefined || joinedGame_ID === undefined) return false;
+
+  const { createdGame_ID, joinedGame_ID } = ids;
+
+  const isCreatorReady_Promise = drizzleDb
+    .selectDistinct({ isCreatorReady: gameRequests.isCreatorReady })
+    .from(gameRequests)
+    .where(eq(gameRequests.createdGame, createdGame_ID));
+
+  const isJoinerReady_Promise = drizzleDb
+    .selectDistinct({ isJoinerReady: gameRequests.isJoinerReady })
+    .from(gameRequests)
+    .where(eq(gameRequests.joinedGame, joinedGame_ID));
+
+  const [isCreatorReadyArr, isJoinerReadyArr] = await Promise.all([
+    isCreatorReady_Promise,
+    isJoinerReady_Promise,
+  ]);
+
+  const isCreatorReady =
+    isCreatorReadyArr[0] && isCreatorReadyArr[0].isCreatorReady;
+  const isJoinerReady =
+    isJoinerReadyArr[0] && isJoinerReadyArr[0].isJoinerReady;
+
+  if (isCreatorReady && isJoinerReady) return true;
+  return false;
+}
+
+async function getGameIdentifiers(ids: processedGame_IDs): Promise<
+  | {
+      createGameIdentifier: string;
+      joinGameIdentifier: string | null;
+    }
+  | false
+> {
+  const { createdGame_ID, joinedGame_ID } = ids;
+
+  const createGameIdentifierPromise = drizzleDb
+    .selectDistinct({ createGameIdentifier: gameRequests.createGameIdentifier })
+    .from(gameRequests)
+    .where(eq(gameRequests.createdGame, createdGame_ID));
+
+  const joinGameIdentifierPromise = drizzleDb
+    .selectDistinct({ joinGameIdentifier: gameRequests.joinGameIdentifier })
+    .from(gameRequests)
+    .where(eq(gameRequests.joinedGame, joinedGame_ID));
+
+  const [createGameIdentifierArr, joinGameIdentifierArr] = await Promise.all([
+    createGameIdentifierPromise,
+    joinGameIdentifierPromise,
+  ]);
+
+  const createGameIdentifier =
+    createGameIdentifierArr[0] &&
+    createGameIdentifierArr[0].createGameIdentifier;
+  const joinGameIdentifier =
+    joinGameIdentifierArr[0] && joinGameIdentifierArr[0].joinGameIdentifier;
+
+  if (createGameIdentifier && joinGameIdentifier)
+    return {
+      createGameIdentifier,
+      joinGameIdentifier,
+    };
+
+  return false;
+}
+
 export {
   getWalletFromRequestsTable,
-  updatePlayerToReady,
+  readyPlayer,
   getGameRequest_id_FromCreatedGame_GameId,
   join_GameRequestAndGetIdentifier,
-  // addJoinedGameToRequest,
   getCreateGameRequestByCreationHash,
   getGameRequestByJoinHash,
   addCreatedGameToRequest,
+  addJoinedGameToRequest,
   getCreatedGame_Id_By_gameId,
   getJoinedGame_Id_By_gameId,
+  getGameReqById,
+  getIsPlayerReady,
   insertCreateGameRequestAndGetIdentifier,
   getCreatedGameWithHash,
+  areAllPlayersReady,
+  getCreatedAndJoined_ID_From_GameID,
+  getGameIdentifiers,
 };

@@ -3,11 +3,13 @@ import { verifyUser } from "../middleware/authentication/verifyUser";
 import {
   createGameRequest,
   joinGameRequest,
+  markPlayerAsReady,
 } from "../controllers/headToHead/headToHead";
 
 const headToHeadRouter = express.Router();
 
-headToHeadRouter.post("/create", verifyUser, createGameRequest);
-headToHeadRouter.post("/join", verifyUser, joinGameRequest);
+headToHeadRouter.post("/headToHead", verifyUser, createGameRequest);
+headToHeadRouter.patch("/headToHead/join", verifyUser, joinGameRequest);
+headToHeadRouter.patch('/headToHead/ready',verifyUser,markPlayerAsReady)
 
 export { headToHeadRouter };

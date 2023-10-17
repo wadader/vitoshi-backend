@@ -9,7 +9,9 @@ export async function areGameTypesDefined() {
 
     if (allGameTypes.length === 0) {
       for (let i = 0; i < NUMBER_OF_GAMES; i++) {
-        await drizzleDb.insert(gameTypes).values({ name: GAME_TYPES[i] });
+        const gameType = GAME_TYPES[i];
+        if (gameType)
+          await drizzleDb.insert(gameTypes).values({ name: gameType });
       }
       allGameTypes = await drizzleDb.query.gameTypes.findMany();
     }
@@ -37,9 +39,10 @@ export async function areGameTypesDefined() {
       return 0;
     });
 
-    const areGameTypesMismatched = GAME_TYPES_COPY.some(
-      (gameType, idx) => gameType !== allGameTypes[idx].name
-    );
+    const areGameTypesMismatched = GAME_TYPES_COPY.some((gameType, idx) => {
+      const type = allGameTypes[idx];
+      gameType !== (type && type.name);
+    });
 
     if (areGameTypesMismatched) throw "game types mismatched";
 

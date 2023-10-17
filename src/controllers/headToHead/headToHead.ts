@@ -16,7 +16,6 @@ import { NextFunction, Request, Response } from "express";
 
 import {
   addCreatedGameToRequest,
-  // addJoinedGameToRequest,
   getCreateGameRequestByCreationHash,
   getGameRequestByJoinHash,
   getCreatedGame_Id_By_gameId,
@@ -24,6 +23,13 @@ import {
   insertCreateGameRequestAndGetIdentifier,
   getCreatedGameWithHash,
   join_GameRequestAndGetIdentifier,
+  getCreatedAndJoined_ID_From_GameID,
+  areAllPlayersReady,
+  getGameIdentifiers,
+  getGameReqById,
+  getIsPlayerReady,
+  // areAllPlayersReady,
+  // getGameIdentifiers,
 } from "../../model/headToHead/gameRequest";
 
 import { headToHeadIo } from "../../app";
@@ -34,7 +40,7 @@ import { getHeadToHeadPlayer } from "./socket";
 import {
   getGameRequest_id_FromCreatedGame_GameId,
   getWalletFromRequestsTable,
-  updatePlayerToReady,
+  readyPlayer,
 } from "../../model/headToHead/gameRequest";
 
 class GameLock {
@@ -52,26 +58,6 @@ class GameLock {
     );
 
     this.provider = provider;
-
-    // async function testJoinGameLogs() {
-    //   const receipt = await provider.getTransactionReceipt(
-    //     "0xd2626b2c49cba499a9323bff9f1292a98d7397b2a24fbb848786faabf65c2397"
-    //   );
-    //   let iface = new ethers.utils.Interface(gameLockAbiWithErc721);
-
-    //   let logs = receipt.logs;
-    //   logs.forEach((log, i) => {
-    //     let parsed = iface.parseLog(log);
-    //     if (parsed.signature === "gameJoined(uint256,address)") {
-    //       console.log(`parsed-${i}:`, parsed);
-    //       let args = parsed.args;
-
-    //       console.log("args.gameId:", args.gameId.toNumber());
-    //     }
-    //   });
-    // }
-
-    // testJoinGameLogs();
 
     this.gameLockContract.on(
       this.gameLockContract.filters["gameCreated"](),
@@ -146,27 +132,38 @@ class GameLock {
             return;
           }
 
+          if (!isWalletAddress(_joiner)) {
+            console.error("joiner wallet address is invalid:", _joiner);
+            return;
+          }
+
           const gameId = _gameId.toNumber();
           const joinedGame = await this.gameLockContract.Games(gameId);
 
           await drizzleDb.insert(joinedGames).values({
-            hash: gameJoinedEvent.transactionHash,
+            hash: txHash,
             joinerWallet: _joiner,
             gameId: gameId,
           });
 
-          const id_JoinedGame = await getJoinedGame_Id_By_gameId(gameId);
+          const joinedGame_ID = await getJoinedGame_Id_By_gameId(gameId);
 
-          if (id_JoinedGame === undefined)
-            throw "game should have been joined by now, but hasn't";
+          if (joinedGame_ID === undefined)
+            throw "joinedGame should have been inserted by now, but hasn't";
 
-          // TODO
-          // await addJoinedGameToRequest(txHash, id_JoinedGame);
+          let gameReq_id = await getGameRequest_id_FromCreatedGame_GameId(
+            gameId
+          );
 
-          // await      join_GameRequestAndGetIdentifier()
+          if (gameReq_id === undefined) throw "game request id not created yet";
+
+          const gameReq = await getGameReqById(gameReq_id);
+
+          if (gameReq === undefined) throw "game request not created yet";
+
+          if (gameReq.joinedGame !== null) return;
 
           if (
-            isWalletAddress(_joiner) &&
             isWalletAddress(joinedGame.creator.nft_contract) &&
             isWalletAddress(joinedGame.joiner.nft_contract)
           ) {
@@ -182,10 +179,12 @@ class GameLock {
               joinedGame.joiner.nft_id.toNumber()
             );
 
-            const gameReq = await getGameRequestByJoinHash(txHash);
-
-            if (gameReq === undefined)
-              throw "game req should have been updated with join by now";
+            await join_GameRequestAndGetIdentifier(
+              txHash,
+              _joiner,
+              gameReq.id,
+              joinedGame_ID
+            );
 
             if (creator && joiner && gameReq.joinGameIdentifier) {
               headToHeadIo.io
@@ -286,11 +285,13 @@ export async function joinGameRequest(
 
       let logs = receipt.logs;
       for (let i = 0; i < logs.length; i++) {
-        let parsed = iface.parseLog(logs[i]);
-        if (parsed.signature === "gameJoined(uint256,address)") {
-          console.log(`parsed-${i}:`, parsed);
-          let args = parsed.args;
-          return args.gameId.toNumber() as number;
+        const logI = logs[i];
+        if (logI) {
+          let parsed = iface.parseLog(logI);
+          if (parsed.signature === "gameJoined(uint256,address)") {
+            let args = parsed.args;
+            return args.gameId.toNumber() as number;
+          }
         }
       }
       throw "gameId of joined game not found from logs";
@@ -298,24 +299,32 @@ export async function joinGameRequest(
 
     let gameId = await getGameIdFromLogs(joinGameRequest.txHash);
 
-    let id = await getGameRequest_id_FromCreatedGame_GameId(gameId);
+    let gameReq_id = await getGameRequest_id_FromCreatedGame_GameId(gameId);
 
-    if (id === undefined) throw "game not created yet";
+    if (gameReq_id === undefined) throw "game not created yet";
 
-    const id_JoinedGame = await getJoinedGame_Id_By_gameId(gameId);
+    const gameReq = await getGameReqById(gameReq_id);
 
-    const gameIdentifier = await join_GameRequestAndGetIdentifier(
-      joinGameRequest.txHash,
-      joinGameRequest.wallet,
-      id,
-      id_JoinedGame
-    );
+    let gameIdentifier: string | null;
 
+    if (gameReq && gameReq.joinedGame) {
+      gameIdentifier = gameReq.joinGameIdentifier;
+    } else {
+      const id_JoinedGame = await getJoinedGame_Id_By_gameId(gameId);
+
+      gameIdentifier = await join_GameRequestAndGetIdentifier(
+        joinGameRequest.txHash,
+        joinGameRequest.wallet,
+        gameReq_id,
+        id_JoinedGame
+      );
+    }
+
+    if (!gameIdentifier) throw "joinGameIdentifier null";
     const joinGameRequestResponse: JoinGameRequestResponse = {
       isJoinGameRequestUpdated: true,
       joinGameIdentifier: gameIdentifier,
     };
-
     return res.status(201).json(joinGameRequestResponse);
   } catch (e) {
     console.error("joinGameRequest:", e);
@@ -329,6 +338,8 @@ export async function markPlayerAsReady(
   next: NextFunction
 ) {
   try {
+    // TODO add check if already marked as ready
+
     const markPlayerBody = req.body as unknown;
 
     if (!isMarkPlayerReqBody(markPlayerBody))
@@ -349,11 +360,59 @@ export async function markPlayerAsReady(
     )
       return res.status(401).json({ message: "user is not specified player" });
 
-    await updatePlayerToReady(gameId, playerType);
+    const ids = await getCreatedAndJoined_ID_From_GameID(gameId);
+    if (!ids) {  
+      return res
+        .status(400)
+        .json({ message: "game not started or not joined" });
+    }
 
-    return res.status(204).json({ isMarkReadySuccess: true, playerType });
+    const isPlayerAlreadyReady = await getIsPlayerReady(ids, playerType);
+
+    if (isPlayerAlreadyReady)
+      return res.status(400).json({ message: "player already ready" });
+
+    await readyPlayer(ids, playerType);
+
+    res.status(200).json({ isMarkReadySuccess: true, playerType });
+
+    if (await areAllPlayersReady(ids)) {
+      const identifiers = await getGameIdentifiers(ids);
+
+      console.log(identifiers);
+
+      if (!identifiers || !identifiers.joinGameIdentifier)
+        return console.error("identifiers should exist:", ids);
+
+      const { createGameIdentifier, joinGameIdentifier } = identifiers;
+
+      headToHeadIo.io
+        .to(createGameIdentifier)
+        .to(joinGameIdentifier)
+        .emit("headToHead:allPlayersReady-confirmed");
+    }
   } catch (e) {
     console.error("markPlayerAsReady-error:", e);
     res.status(500).json({ message: error500Message });
   }
 }
+
+// async function testJoinGameLogs() {
+//   const receipt = await provider.getTransactionReceipt(
+//     "0xd2626b2c49cba499a9323bff9f1292a98d7397b2a24fbb848786faabf65c2397"
+//   );
+//   let iface = new ethers.utils.Interface(gameLockAbiWithErc721);
+
+//   let logs = receipt.logs;
+//   logs.forEach((log, i) => {
+//     let parsed = iface.parseLog(log);
+//     if (parsed.signature === "gameJoined(uint256,address)") {
+//       console.log(`parsed-${i}:`, parsed);
+//       let args = parsed.args;
+
+//       console.log("args.gameId:", args.gameId.toNumber());
+//     }
+//   });
+// }
+
+// testJoinGameLogs();

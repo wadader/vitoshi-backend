@@ -58,8 +58,9 @@ export class HeadToHeadIo {
           return;
         }
 
+        socket.join(gameIdentifier);
+
         if (gameRequest.createdGame === null) {
-          socket.join(gameIdentifier);
           socket.emit("headToHead:gameCreated-pending");
           return;
         }
@@ -119,13 +120,14 @@ export class HeadToHeadIo {
           return;
         }
 
+        socket.join(gameIdentifier);
+
         if (gameRequest.isJoined === false || gameRequest.joinedGame === null) {
-          socket.join(gameIdentifier);
           socket.emit("headToHead:gameJoined-pending");
           return;
         }
 
-        const joinedGameInDb = await drizzleDb.query.joinedGames.findFirst({
+        const joinedGame = await drizzleDb.query.joinedGames.findFirst({
           where: eq(joinedGames.id, gameRequest.joinedGame),
           columns: {
             gameId: true,
@@ -133,9 +135,9 @@ export class HeadToHeadIo {
           },
         });
 
-        if (joinedGameInDb) {
+        if (joinedGame) {
           const createdGameInSmartContract =
-            await gameLock.gameLockContract.Games(joinedGameInDb.gameId);
+            await gameLock.gameLockContract.Games(joinedGame.gameId);
 
           const creator = getHeadToHeadPlayer(
             createdGameInSmartContract.creator.staker,
@@ -151,7 +153,7 @@ export class HeadToHeadIo {
           if (creator && joiner) {
             socket.emit(
               "headToHead:gameJoined-confirmed",
-              joinedGameInDb.gameId,
+              joinedGame.gameId,
               creator,
               joiner
             );
@@ -160,7 +162,7 @@ export class HeadToHeadIo {
               .to(gameRequest.createGameIdentifier)
               .emit(
                 "headToHead:gameJoined-confirmed",
-                joinedGameInDb.gameId,
+                joinedGame.gameId,
                 creator,
                 joiner
               );
