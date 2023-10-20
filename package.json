@@ -19,7 +19,9 @@
     "start": "node build/app.js",
     "inspect": "node --inspect build/app.js",
     "postinstall": "typechain --target ethers-v5 --out-dir src/contracts './src/artifacts/*_contract.json'",
-    "migrate": "yarn drizzle-kit generate:mysql --schema=./src/database/schema/"
+    "drizzle-migrate": "yarn drizzle-kit generate:mysql",
+    "drizzle-introspect": "drizzle-kit introspect:mysql",
+    "drizzle-push": "drizzle-kit push:mysql"
   },
   "devDependencies": {
     "@typechain/ethers-v5": "^11.1.1",

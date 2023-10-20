@@ -71,32 +71,6 @@ export const generatedNumber = mysqlTable(
   }
 );
 
-export const kyselyMigration = mysqlTable(
-  "kysely_migration",
-  {
-    name: varchar("name", { length: 255 }).notNull(),
-    timestamp: varchar("timestamp", { length: 255 }).notNull(),
-  },
-  (table) => {
-    return {
-      kyselyMigrationName: primaryKey(table.name),
-    };
-  }
-);
-
-export const kyselyMigrationLock = mysqlTable(
-  "kysely_migration_lock",
-  {
-    id: varchar("id", { length: 255 }).notNull(),
-    isLocked: int("is_locked").default(0).notNull(),
-  },
-  (table) => {
-    return {
-      kyselyMigrationLockId: primaryKey(table.id),
-    };
-  }
-);
-
 export const login = mysqlTable(
   "login",
   {
@@ -131,7 +105,9 @@ export const traitValues = mysqlTable(
   "trait_values",
   {
     id: int("id").autoincrement().notNull(),
-    traitId: int("trait_id").references(() => traits.id),
+    traitId: int("trait_id")
+      .references(() => traits.id)
+      .notNull(),
     value: varchar("value", { length: 100 }).notNull(),
   },
   (table) => {

@@ -1,10 +1,10 @@
 import { NextFunction, Request, Response } from "express";
-import { wordle } from "../../../model/wordle/wordle";
 import { CompletedWordleWithFilename } from "../../../types/wordle";
 import { guessIsValid, isWordArr, words_list } from "./utils";
 import { env_Vars } from "../../../config/config";
 import { ERR_NO_PROFILE } from "../../../types/error";
 import { image } from "../../../middleware/images/images";
+import { wordle } from "../../../model/init";
 
 export async function startWordle(
   req: Request,

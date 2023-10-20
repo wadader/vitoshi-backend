@@ -1,5 +1,32 @@
+import { migrate } from "drizzle-orm/mysql2/migrator";
 import { Profiles } from "./Profiles/Profiles";
+import { Wordle } from "./wordle/wordle";
+import { areGameTypesDefined } from "./headToHead/gameTypes";
+import { drizzleDb } from "../database/database";
+import { areTraitCategoriesAndValuesDefined } from "./traits/traits";
+import { Encryption } from "../utils/Encryption";
 
-const profiles = new Profiles();
+let profiles: Profiles;
+let wordle: Wordle;
+let encryptor: Encryption;
 
-export { profiles };
+async function init() {
+  // this will automatically run needed migrations on the database
+  await migrate(drizzleDb, { migrationsFolder: "./src/drizzle" });
+  try {
+    console.log("completed migrations");
+    areGameTypesDefined();
+    areTraitCategoriesAndValuesDefined();
+  } catch (err) {
+    console.error("migrations failed:", err);
+  }
+
+  profiles = new Profiles();
+  wordle = new Wordle();
+  encryptor = new Encryption();
+  encryptor.init();
+}
+
+init();
+
+export { profiles, wordle, encryptor };

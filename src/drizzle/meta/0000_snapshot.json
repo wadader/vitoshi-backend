@@ -1,0 +1,858 @@
+{
+  "version": "5",
+  "dialect": "mysql",
+  "id": "ea27ae3c-1001-4764-9386-f5761cd32856",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "contestant_traits": {
+      "name": "contestant_traits",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "contestant_id": {
+          "name": "contestant_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "trait_id": {
+          "name": "trait_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "trait_value_id": {
+          "name": "trait_value_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "contestant_traits_contestant_id_contestants_id_fk": {
+          "name": "contestant_traits_contestant_id_contestants_id_fk",
+          "tableFrom": "contestant_traits",
+          "tableTo": "contestants",
+          "columnsFrom": [
+            "contestant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contestant_traits_trait_id_traits_id_fk": {
+          "name": "contestant_traits_trait_id_traits_id_fk",
+          "tableFrom": "contestant_traits",
+          "tableTo": "traits",
+          "columnsFrom": [
+            "trait_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "contestant_traits_trait_value_id_trait_values_id_fk": {
+          "name": "contestant_traits_trait_value_id_trait_values_id_fk",
+          "tableFrom": "contestant_traits",
+          "tableTo": "trait_values",
+          "columnsFrom": [
+            "trait_value_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "contestant_traits_id": {
+          "name": "contestant_traits_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {}
+    },
+    "contestants": {
+      "name": "contestants",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "contestants_id": {
+          "name": "contestants_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {}
+    },
+    "created_games": {
+      "name": "created_games",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "tx_hash": {
+          "name": "tx_hash",
+          "type": "char(66)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "creator_wallet": {
+          "name": "creator_wallet",
+          "type": "char(42)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_game_id": {
+          "name": "created_game_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_game_refunded": {
+          "name": "is_game_refunded",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "created_games_id": {
+          "name": "created_games_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "created_games_tx_hash_unique": {
+          "name": "created_games_tx_hash_unique",
+          "columns": [
+            "tx_hash"
+          ]
+        },
+        "created_games_created_game_id_unique": {
+          "name": "created_games_created_game_id_unique",
+          "columns": [
+            "created_game_id"
+          ]
+        }
+      }
+    },
+    "encrypted_data": {
+      "name": "encrypted_data",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "iv": {
+          "name": "iv",
+          "type": "varbinary(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "encrypted_data_id": {
+          "name": "encrypted_data_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {}
+    },
+    "game_requests": {
+      "name": "game_requests",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "game_type": {
+          "name": "game_type",
+          "type": "varchar(256)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "creation_tx_hash": {
+          "name": "creation_tx_hash",
+          "type": "char(66)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "creator_wallet": {
+          "name": "creator_wallet",
+          "type": "char(42)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "create_game_identifier": {
+          "name": "create_game_identifier",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_created": {
+          "name": "is_created",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "is_joined": {
+          "name": "is_joined",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "join_tx_hash": {
+          "name": "join_tx_hash",
+          "type": "char(66)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "joiner_wallet": {
+          "name": "joiner_wallet",
+          "type": "char(42)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "join_game_identifier": {
+          "name": "join_game_identifier",
+          "type": "varchar(200)",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_game_table_id": {
+          "name": "created_game_table_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "joined_game_table_id": {
+          "name": "joined_game_table_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_creator_ready": {
+          "name": "is_creator_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_joiner_ready": {
+          "name": "is_joiner_ready",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "can_start_game": {
+          "name": "can_start_game",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "game_requests_game_type_game_types_name_fk": {
+          "name": "game_requests_game_type_game_types_name_fk",
+          "tableFrom": "game_requests",
+          "tableTo": "game_types",
+          "columnsFrom": [
+            "game_type"
+          ],
+          "columnsTo": [
+            "name"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "game_requests_created_game_table_id_created_games_id_fk": {
+          "name": "game_requests_created_game_table_id_created_games_id_fk",
+          "tableFrom": "game_requests",
+          "tableTo": "created_games",
+          "columnsFrom": [
+            "created_game_table_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "cascade"
+        },
+        "game_requests_joined_game_table_id_joined_games_id_fk": {
+          "name": "game_requests_joined_game_table_id_joined_games_id_fk",
+          "tableFrom": "game_requests",
+          "tableTo": "joined_games",
+          "columnsFrom": [
+            "joined_game_table_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {
+        "game_requests_id": {
+          "name": "game_requests_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "game_requests_creation_tx_hash_unique": {
+          "name": "game_requests_creation_tx_hash_unique",
+          "columns": [
+            "creation_tx_hash"
+          ]
+        },
+        "game_requests_join_tx_hash_unique": {
+          "name": "game_requests_join_tx_hash_unique",
+          "columns": [
+            "join_tx_hash"
+          ]
+        }
+      }
+    },
+    "game_types": {
+      "name": "game_types",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(256)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "game_types_id": {
+          "name": "game_types_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "game_types_name_unique": {
+          "name": "game_types_name_unique",
+          "columns": [
+            "name"
+          ]
+        }
+      }
+    },
+    "generated_number": {
+      "name": "generated_number",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "generated_number": {
+          "name": "generated_number",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "generated_number_id": {
+          "name": "generated_number_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {}
+    },
+    "joined_games": {
+      "name": "joined_games",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "tx_hash": {
+          "name": "tx_hash",
+          "type": "char(66)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "joiner_wallet": {
+          "name": "joiner_wallet",
+          "type": "char(42)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "joined_game_id": {
+          "name": "joined_game_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "joined_games_id": {
+          "name": "joined_games_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "joined_games_tx_hash_unique": {
+          "name": "joined_games_tx_hash_unique",
+          "columns": [
+            "tx_hash"
+          ]
+        },
+        "joined_games_joined_game_id_unique": {
+          "name": "joined_games_joined_game_id_unique",
+          "columns": [
+            "joined_game_id"
+          ]
+        }
+      }
+    },
+    "login": {
+      "name": "login",
+      "columns": {
+        "nonce": {
+          "name": "nonce",
+          "type": "varchar(36)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "login_nonce": {
+          "name": "login_nonce",
+          "columns": [
+            "nonce"
+          ]
+        }
+      },
+      "uniqueConstraints": {}
+    },
+    "players": {
+      "name": "players",
+      "columns": {
+        "player_id": {
+          "name": "player_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "user_address": {
+          "name": "user_address",
+          "type": "char(42)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_name": {
+          "name": "user_name",
+          "type": "varchar(22)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pfp_location": {
+          "name": "pfp_location",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "players_player_id": {
+          "name": "players_player_id",
+          "columns": [
+            "player_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "pfp_location": {
+          "name": "pfp_location",
+          "columns": [
+            "pfp_location"
+          ]
+        },
+        "user_address": {
+          "name": "user_address",
+          "columns": [
+            "user_address"
+          ]
+        },
+        "user_name": {
+          "name": "user_name",
+          "columns": [
+            "user_name"
+          ]
+        }
+      }
+    },
+    "trait_values": {
+      "name": "trait_values",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "trait_id": {
+          "name": "trait_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "varchar(100)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "trait_values_trait_id_traits_id_fk": {
+          "name": "trait_values_trait_id_traits_id_fk",
+          "tableFrom": "trait_values",
+          "tableTo": "traits",
+          "columnsFrom": [
+            "trait_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "trait_values_id": {
+          "name": "trait_values_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "unique_value_per_trait": {
+          "name": "unique_value_per_trait",
+          "columns": [
+            "trait_id",
+            "value"
+          ]
+        }
+      }
+    },
+    "traits": {
+      "name": "traits",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "trait_type": {
+          "name": "trait_type",
+          "type": "varchar(50)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "traits_id": {
+          "name": "traits_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "unique_trait_type": {
+          "name": "unique_trait_type",
+          "columns": [
+            "trait_type"
+          ]
+        }
+      }
+    },
+    "wallet": {
+      "name": "wallet",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "address": {
+          "name": "address",
+          "type": "varchar(42)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "balance": {
+          "name": "balance",
+          "type": "decimal(32,0)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'0'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "wallet_id": {
+          "name": "wallet_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "address": {
+          "name": "address",
+          "columns": [
+            "address"
+          ]
+        }
+      }
+    },
+    "wordles": {
+      "name": "wordles",
+      "columns": {
+        "wordle_id": {
+          "name": "wordle_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "word": {
+          "name": "word",
+          "type": "varchar(255)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "player_id": {
+          "name": "player_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_wordle_running": {
+          "name": "is_wordle_running",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "has_user_won": {
+          "name": "has_user_won",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_time": {
+          "name": "start_time",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_time": {
+          "name": "end_time",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "play_time": {
+          "name": "play_time",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "score": {
+          "name": "score",
+          "type": "double",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "normalized_score": {
+          "name": "normalized_score",
+          "type": "float",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "player_id": {
+          "name": "player_id",
+          "columns": [
+            "player_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "wordles_player_id_players_player_id_fk": {
+          "name": "wordles_player_id_players_player_id_fk",
+          "tableFrom": "wordles",
+          "tableTo": "players",
+          "columnsFrom": [
+            "player_id"
+          ],
+          "columnsTo": [
+            "player_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "wordles_wordle_id": {
+          "name": "wordles_wordle_id",
+          "columns": [
+            "wordle_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {}
+    }
+  },
+  "schemas": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  }
+}

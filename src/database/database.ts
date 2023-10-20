@@ -1,9 +1,7 @@
 import { drizzle } from "drizzle-orm/mysql2";
 import { createConnection } from "mysql2";
-import { migrate } from "drizzle-orm/mysql2/migrator";
 import { env_Vars } from "../config/config";
-import * as completeSchema from "../drizzle/schema";
-import { areGameTypesDefined } from "../model/headToHead/gameTypes";
+import * as completeSchema from "../drizzle/schema/schema";
 
 export const connection = createConnection({
   host: env_Vars.Db.HOST,
@@ -24,11 +22,3 @@ export const drizzleDb = drizzle(connection, {
   schema: completeSchema,
   mode: "default",
 });
-
-// this will automatically run needed migrations on the database
-migrate(drizzleDb, { migrationsFolder: "./src/drizzle" })
-  .then(() => {
-    console.log("completed migrations");
-    areGameTypesDefined();
-  })
-  .catch((err) => console.error("migrations failed:", err));

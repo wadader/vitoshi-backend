@@ -2,7 +2,7 @@ import { env_Vars } from "../config/config";
 import crypto from "crypto";
 import { getIv } from "../model/nfts/encryption";
 
-class Encryption {
+export class Encryption {
   iv: Buffer | undefined;
 
   constructor() {}
@@ -34,6 +34,3 @@ class Encryption {
     return Buffer.concat([decipher.update(_encrypted), decipher.final()]);
   }
 }
-
-export const encryptor = new Encryption();
-encryptor.init();
