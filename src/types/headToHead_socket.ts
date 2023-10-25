@@ -25,6 +25,8 @@ export interface HeadToHead_ServerToClientEvents {
   "headToHead:gameJoined-pending": () => void;
   "headToHead:gameJoined-invalid": () => void;
   "headToHead:allPlayersReady-confirmed": () => void;
+  "headToHead:countdown": (_count: number) => void;
+  "headToHead:canStart": () => void;
 }
 
 export interface HeadToHead_SocketData {}

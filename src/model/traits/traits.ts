@@ -168,8 +168,6 @@ async function getAreValidTraitValues(
       if (isTraitCategory(_category)) {
         let categoryValues = Object.keys(valuesToCategory[_category]);
 
-        console.log("categoryValues:", categoryValues);
-
         for (let i = 0; i < categoryValues.length; i++) {
           await drizzleDb.insert(traitValues).values({
             value: categoryValues[i],

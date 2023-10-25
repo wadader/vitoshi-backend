@@ -1,5 +1,5 @@
 import { drizzleDb } from "../../database/database";
-import { gameTypes } from "../../database/schema/headToHead";
+import { gameTypes } from "../../drizzle/schema/schema";
 
 import { GameType } from "../../types/headToHead";
 
@@ -53,5 +53,5 @@ export async function areGameTypesDefined() {
   }
 }
 
-const GAME_TYPES: GameType[] = ["wordle", "minesweeper"];
+const GAME_TYPES: GameType[] = ["wordle", "minesweeper","higerNumber"];
 const NUMBER_OF_GAMES = GAME_TYPES.length;

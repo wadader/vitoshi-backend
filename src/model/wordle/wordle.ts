@@ -22,7 +22,7 @@ import {
 
 const MAX_ATTEMPTS_ALLOWED = 6;
 
-class wordleClass {
+export class Wordle {
   constructor() {
     let createWordleTablePromise = new Promise<void>(function (
       resolve,
@@ -802,7 +802,6 @@ ORDER BY
   normalized_score DESC, play_time ASC, attempts ASC`;
 }
 
-export const wordle = new wordleClass();
 
 interface NormalizedScore extends ResultSetHeader {
   normalized_score: number;

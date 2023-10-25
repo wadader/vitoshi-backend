@@ -11,14 +11,19 @@ import { DefaultEventsMap } from "socket.io/dist/typed-events";
 import { Server } from "socket.io";
 import { corsOptions } from "../../app";
 import { drizzleDb } from "../../database/database";
-import {
-  gameRequests,
-  createdGames,
-  joinedGames,
-} from "../../database/schema/headToHead";
 import { eq } from "drizzle-orm";
 import { isWalletAddress } from "../../types/headToHead";
 import { gameLock } from "./headToHead";
+import {
+  createGameRequests,
+  createdGames,
+  joinedGames,
+} from "../../drizzle/schema/schema";
+import {
+  getGameReqBy_GameId,
+  getAllGameReqBy_JoinGameIdentifer,
+  getJoinGameReqBy_JoinGameIdentifer,
+} from "../../model/headToHead/gameRequest";
 
 export class HeadToHeadIo {
   io: HeadToHead_Io;
@@ -33,17 +38,19 @@ export class HeadToHeadIo {
       HeadToHead_SocketData
     >(express_Server, {
       cors: corsOptions,
+      connectionStateRecovery: {
+        maxDisconnectionDuration: ONE_MINUTE,
+      },
     });
 
     const onConnection = (socket: HeadToHead_Socket) => {
       socket.on("disconnect", (reason) => {
-        console.log(socket.id, reason, "id, disconnect reason");
         if (reason === "server namespace disconnect") return;
       });
 
       socket.on("headToHead:gameCreated-request", async (gameIdentifier) => {
-        const gameRequest = await drizzleDb.query.gameRequests.findFirst({
-          where: eq(gameRequests.createGameIdentifier, gameIdentifier),
+        const gameRequest = await drizzleDb.query.createGameRequests.findFirst({
+          where: eq(createGameRequests.createGameIdentifier, gameIdentifier),
           columns: {
             isCreated: true,
             createGameIdentifier: true,
@@ -51,6 +58,7 @@ export class HeadToHeadIo {
           },
         });
 
+        console.log("headToHead:gameCreated-request-gameRequest:", gameRequest);
         if (!gameRequest) {
           console.log("disconnecting socket");
           socket.emit("headToHead:gameCreated-invalid");
@@ -103,18 +111,35 @@ export class HeadToHeadIo {
       });
 
       socket.on("headToHead:gameJoined-request", async (gameIdentifier) => {
-        const gameRequest = await drizzleDb.query.gameRequests.findFirst({
-          where: eq(gameRequests.joinGameIdentifier, gameIdentifier),
-          columns: {
-            isJoined: true,
-            createGameIdentifier: true,
-            joinedGame: true,
-            createdGame: true,
-          },
-        });
+        const gameRequestPromise =
+          getAllGameReqBy_JoinGameIdentifer(gameIdentifier);
+        const userJoinedGamePromise =
+          getJoinGameReqBy_JoinGameIdentifer(gameIdentifier);
 
-        // if game hasn't been created yet, joining it is invalid
-        if (!gameRequest || gameRequest.createdGame === null) {
+        const [gameRequest, userJoinedGame] = await Promise.all([
+          gameRequestPromise,
+          userJoinedGamePromise,
+        ]);
+        // drizzleDb.query.createGameRequests.findFirst({
+        //   where: eq(gameRequests.joinGameIdentifier, gameIdentifier),
+        //   columns: {
+        //     isJoined: true,
+        //     createGameIdentifier: true,
+        //     joinedGame: true,
+        //     createdGame: true,
+        //   },
+        // });
+
+        if (!gameRequest) return;
+
+        const { create_game_requests, join_game_requests } = gameRequest;
+
+        // if game hasn't been created yet, or join rest api not hit, joining it is invalid
+        if (
+          !create_game_requests ||
+          !create_game_requests.isCreated ||
+          !userJoinedGame
+        ) {
           socket.emit("headToHead:gameJoined-invalid");
           socket.disconnect();
           return;
@@ -122,13 +147,16 @@ export class HeadToHeadIo {
 
         socket.join(gameIdentifier);
 
-        if (gameRequest.isJoined === false || gameRequest.joinedGame === null) {
+        if (
+          userJoinedGame.isJoined === false ||
+          userJoinedGame.joinedGame === null
+        ) {
           socket.emit("headToHead:gameJoined-pending");
           return;
         }
 
         const joinedGame = await drizzleDb.query.joinedGames.findFirst({
-          where: eq(joinedGames.id, gameRequest.joinedGame),
+          where: eq(joinedGames.id, userJoinedGame.joinedGame),
           columns: {
             gameId: true,
             joinerWallet: true,
@@ -151,24 +179,34 @@ export class HeadToHeadIo {
             createdGameInSmartContract.joiner.nft_id.toNumber()
           );
           if (creator && joiner) {
-            socket.emit(
-              "headToHead:gameJoined-confirmed",
-              joinedGame.gameId,
-              creator,
-              joiner
-            );
-
             this.io
-              .to(gameRequest.createGameIdentifier)
+              .to(create_game_requests.createGameIdentifier)
               .emit(
                 "headToHead:gameJoined-confirmed",
                 joinedGame.gameId,
                 creator,
                 joiner
               );
+
+            join_game_requests.forEach((joinGameReq) => {
+              if (joinGameReq.playerNumber !== userJoinedGame.playerNumber)
+                socket.emit(
+                  "headToHead:gameJoined-confirmed",
+                  joinedGame.gameId,
+                  creator,
+                  joiner
+                );
+            });
+
+            socket.emit(
+              "headToHead:gameJoined-confirmed",
+              joinedGame.gameId,
+              creator,
+              joiner
+            );
           } else
             console.error(
-              `unexpected error: could not get creator:${creator} or joiner:${joiner}`
+              `socket-unexpected error: could not get creator:${creator} or joiner:${joiner}`
             );
         }
       });
@@ -190,3 +228,5 @@ export function getHeadToHeadPlayer(
     };
   return null;
 }
+
+const ONE_MINUTE = 60000;

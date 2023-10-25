@@ -1,8 +1,5 @@
 import {
   mysqlTable,
-  mysqlSchema,
-  AnyMySqlColumn,
-  foreignKey,
   primaryKey,
   int,
   unique,
@@ -16,7 +13,6 @@ import {
   double,
   float,
 } from "drizzle-orm/mysql-core";
-import { sql } from "drizzle-orm";
 
 export const contestantTraits = mysqlTable(
   "contestant_traits",
@@ -178,49 +174,81 @@ export const wordles = mysqlTable(
 );
 
 export const gameTypes = mysqlTable("game_types", {
-  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  id: int("id").primaryKey().autoincrement(),
   name: varchar("name", { length: 256 }).unique().notNull(),
 });
 
-export const gameRequests = mysqlTable("game_requests", {
-  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
-  gameType: varchar("game_type", { length: 256 })
-    .references(() => gameTypes.name)
+export const createGameRequests = mysqlTable("create_game_requests", {
+  id: int("id").primaryKey().autoincrement(),
+  gameTypeId: int("game_type")
+    .references(() => gameTypes.id)
     .notNull(),
+  numberOfPlayers: int("number_of_players").notNull(),
+  areAllJoinersReady: boolean("are_all_joiners_ready").notNull().default(false),
   creationHash: char("creation_tx_hash", { length: 66 }).unique().notNull(),
   creatorWallet: char("creator_wallet", { length: 42 }).notNull(),
   createGameIdentifier: varchar("create_game_identifier", {
     length: 200,
   }).notNull(),
   isCreated: boolean("is_created").default(false).notNull(),
-  isJoined: boolean("is_joined").default(false).notNull(),
-  joinHash: char("join_tx_hash", { length: 66 }).unique(),
-  joinerWallet: char("joiner_wallet", { length: 42 }),
-  joinGameIdentifier: varchar("join_game_identifier", { length: 200 }),
-  createdGame: bigint("created_game_table_id", { mode: "number" }).references(
-    () => createdGames.id,
-    { onUpdate: "cascade" }
-  ),
-  joinedGame: bigint("joined_game_table_id", { mode: "number" }).references(
-    () => joinedGames.id,
-    { onUpdate: "cascade" }
-  ),
-  isCreatorReady: boolean("is_creator_ready"),
-  isJoinerReady: boolean("is_joiner_ready"),
+  createdGame: int("created_game_id").references(() => createdGames.id),
+  isCreatorReady: boolean("is_creator_ready").notNull().default(false),
   canStartGame: boolean("can_start_game").default(false).notNull(),
 });
 
+export const joinGameRequests = mysqlTable("join_game_requests", {
+  id: int("id").primaryKey().autoincrement(),
+  isJoined: boolean("is_joined").default(false).notNull(),
+  joinHash: char("join_tx_hash", { length: 66 }).unique(),
+  joinerWallet: char("joiner_wallet", { length: 42 }),
+  playerNumber: int("player_number").notNull(),
+  joinGameIdentifier: varchar("join_game_identifier", { length: 200 }),
+  joinedGame: int("joined_game_table_id").references(() => joinedGames.id),
+  isJoinerReady: boolean("is_joiner_ready").notNull().default(false),
+  createGameRequestId: int("game_request_id")
+    .references(() => createGameRequests.id)
+    .notNull(),
+});
+
 export const createdGames = mysqlTable("created_games", {
-  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  id: int("id").primaryKey().autoincrement(),
   hash: char("tx_hash", { length: 66 }).unique().notNull(),
   creatorWallet: char("creator_wallet", { length: 42 }).notNull(),
-  gameId: bigint("created_game_id", { mode: "number" }).unique().notNull(),
+  gameId: int("created_game_id").unique().notNull(),
   isGameRefunded: boolean("is_game_refunded"),
 });
 
 export const joinedGames = mysqlTable("joined_games", {
-  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  id: int("id").primaryKey().autoincrement(),
   hash: char("tx_hash", { length: 66 }).unique().notNull(),
   joinerWallet: char("joiner_wallet", { length: 42 }).notNull(),
-  gameId: bigint("joined_game_id", { mode: "number" }).unique().notNull(),
+  playerNumber: int("player_number").notNull(),
+  gameId: int("joined_game_id").notNull(),
+});
+
+export const higherNumbers = mysqlTable("higher_numbers", {
+  id: int("id").primaryKey().autoincrement(),
+  playerId: int("player_id")
+    .notNull()
+    .references(() => players.playerId),
+  isHigherNumberRunning: boolean("is_higher_number_running")
+    .default(false)
+    .notNull(),
+  submittedNumber: int("submitted_number"),
+  headToHeadRecordId: int("hthr_id").references(
+    () => headToHeadRecords.id
+  ),
+});
+
+export const headToHeadRecords = mysqlTable("head_to_head_records", {
+  id: int("id").primaryKey().autoincrement(),
+  isHeadToHead: boolean("is_head_to_head").notNull(),
+  isCreator: boolean("is_creator_game").notNull(),
+  isJoiner: boolean("is_joiner_game").notNull(),
+  createGameRequestId: int("cgr_id").references(
+    () => createGameRequests.id
+  ),
+  joinGameRequestId: int("jgr_id").references(
+    () => joinGameRequests.id
+  ),
 });

@@ -15,7 +15,7 @@ interface WriteGameRequestBody {
   wallet: WalletAddress;
 }
 
-interface MarkPlayerReqBody {
+interface HeadToHeadReqBody {
   playerType: PlayerType;
   gameId: number;
 }
@@ -35,7 +35,7 @@ interface processedGame_IDs {
   joinedGame_ID: number;
 }
 
-function isMarkPlayerReqBody(value: unknown): value is MarkPlayerReqBody {
+function isHeadToHeadReqBody(value: unknown): value is HeadToHeadReqBody {
   if (typeof value !== "object" || value === null) return false;
 
   const playerTypeExists =
@@ -62,9 +62,24 @@ function isGameRequestBody(value: unknown): value is WriteGameRequestBody {
   return gameTypeExists && txHashExists && creatorWalletExists;
 }
 
-type GameType = "wordle" | "minesweeper";
+type GameType = "wordle" | "minesweeper" | "higerNumber";
 
 type PlayerType = "creator" | "joiner";
+
+interface DatabaseRowWithID {
+  id: number;
+}
+
+type DbRow<
+  T extends DatabaseRowWithID,
+  U extends DatabaseRowWithID,
+  TKey1 extends string,
+  TKey2 extends string
+> = {
+  [P in TKey1]: T;
+} & {
+  [P in TKey2]: U | null;
+};
 
 export type {
   Hash,
@@ -74,6 +89,8 @@ export type {
   processedGame_IDs,
   CreateGameRequestResponse,
   JoinGameRequestResponse,
+  DatabaseRowWithID,
+  DbRow,
 };
 
-export { isWalletAddress, isHash, isGameRequestBody, isMarkPlayerReqBody };
+export { isWalletAddress, isHash, isGameRequestBody, isHeadToHeadReqBody };
