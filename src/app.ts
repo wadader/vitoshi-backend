@@ -11,6 +11,7 @@ import { wordleRouter } from "./routes/wordle_routes";
 import { profileRouter } from "./routes/profile_route";
 import { headToHeadRouter } from "./routes/headToHead_route";
 import { HeadToHeadIo } from "./controllers/headToHead/socket";
+import { higherNumberRouter } from "./routes/higherNumber_route";
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -30,7 +31,10 @@ const serveImagesMw = express.static("uploads/imgs/public/user-avatars");
 app.use("/public", serveImagesMw);
 
 export const corsOptions: cors.CorsOptions = {
-  origin: `http://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
+  origin: [
+    `http://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
+    "https://localhost:5174",
+  ],
   credentials: true,
 };
 
@@ -39,10 +43,11 @@ app.use(cors(corsOptions));
 // Now getUser function will be available on all routes
 app.use(authMiddleware);
 
-app.use("/api/wordle", wordleRouter);
-app.use("/api/headToHead", headToHeadRouter);
-app.use("/api/auth", authRouter);
-app.use("/api/profile", profileRouter);
+app.use("/api/v1/wordle", wordleRouter);
+app.use("/api/v1/headToHead", headToHeadRouter);
+app.use("/api/v1/higherNumber", higherNumberRouter);
+app.use("/api/v1/auth", authRouter);
+app.use("/api/v1/profile", profileRouter);
 
 app.get("*", function (req: Request, res: Response) {
   console.log("404ing");

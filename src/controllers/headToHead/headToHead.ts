@@ -5,11 +5,14 @@ import { env_Vars, error500Message } from "../../config/config";
 import { drizzleDb } from "../../database/database";
 import {
   CreateGameRequestResponse,
+  GameType,
   JoinGameRequestResponse,
   PlayerType,
-  isGameRequestBody,
+  isCreateGameRequestBody,
+  isGameType,
   isHash,
   isHeadToHeadReqBody,
+  isJoinGameRequestBody,
   isWalletAddress,
 } from "../../types/headToHead";
 import { NextFunction, Request, Response } from "express";
@@ -32,8 +35,7 @@ import {
   getCanStartBy_GameID,
   getCreateGameRequest__ID_By_GameId as getCreateGameRequestID_By_GameId,
   getGameReqBy_GameId,
-  getJoinGameIdentifierFromJoinHash,
-  getAllGameReqBy_JoinGameIdentifer,
+  getGameTypeFromGameId,
 } from "../../model/headToHead/gameRequest";
 
 import { headToHeadIo } from "../../app";
@@ -46,7 +48,17 @@ import {
   getWalletFromRequestsTable,
   readyPlayer,
 } from "../../model/headToHead/gameRequest";
-import { createdGames, joinedGames } from "../../drizzle/schema/schema";
+import {
+  createdGames,
+  joinGameRequests,
+  joinedGames,
+} from "../../drizzle/schema/schema";
+import {
+  insertHeadToHeadAndGetInsertedId,
+  isHeadToHeadInserted,
+} from "../../model/headToHead/headToHeadRecords";
+import { higherNumber } from "../../model/higerNumber.ts/higerNumber";
+import { eq } from "drizzle-orm";
 
 class GameLock {
   constructor() {
@@ -87,7 +99,7 @@ class GameLock {
 
           const gameReq = await getCreateGameRequestByCreationHash(txHash);
 
-          console.log("sc-gameCreated:", gameReq);
+          console.log("sc-gameCreated-createGameReq:", gameReq);
 
           if (gameReq === undefined) return;
 
@@ -95,8 +107,6 @@ class GameLock {
 
           if (createdGame_ID === undefined)
             throw "game should have been created by now, but hasn't";
-
-          console.log({ txHash, createdGame_ID });
 
           await addCreatedGameToRequest(txHash, createdGame_ID);
 
@@ -156,12 +166,15 @@ class GameLock {
             hash: txHash,
             joinerWallet: _joiner,
             gameId: gameId,
-            playerNumber: JOIN_PLAYER_NUMBER,
+            playerNumber: PLAYER_NUMBER_FOR_THIS_JOINER,
           });
+
+          console.log("sc:gameJoined-----");
+          console.table({ _gameId, _joiner });
 
           const joinedGame_ID = await getJoinedGame_Id_By_gameId(
             gameId,
-            JOIN_PLAYER_NUMBER
+            PLAYER_NUMBER_FOR_THIS_JOINER
           );
 
           if (joinedGame_ID === undefined)
@@ -187,13 +200,19 @@ class GameLock {
               joinedGame.joiner.nft_id.toNumber()
             );
 
-            if (gameReq.join_game_requests.length === NUMBER_OF_PLAYERS - 1)
-              return;
+            // if (gameReq.join_game_requests.length === NUMBER_OF_PLAYERS - 1)
+            //   return;
 
             const joinGameIdentifier =
               gameReq.join_game_requests[0].joinGameIdentifier;
 
             const { create_game_requests, join_game_requests } = gameReq;
+
+            // update joinGameRequest if it exists
+            await drizzleDb
+              .update(joinGameRequests)
+              .set({ joinedGame: joinedGame_ID })
+              .where(eq(joinGameRequests.joinHash, txHash));
 
             if (creator && joiner && joinGameIdentifier) {
               headToHeadIo.io
@@ -206,21 +225,16 @@ class GameLock {
                 );
 
               join_game_requests.forEach((joinGameReq) => {
-                if (joinGameReq.playerNumber !== PLAYER_NUMBER_FOR_THIS_JOINER)
-                  headToHeadIo.io.emit(
-                    "headToHead:gameJoined-confirmed",
-                    gameId,
-                    creator,
-                    joiner
-                  );
+                if (joinGameReq.joinGameIdentifier)
+                  headToHeadIo.io
+                    .to(joinGameReq.joinGameIdentifier)
+                    .emit(
+                      "headToHead:gameJoined-confirmed",
+                      gameId,
+                      creator,
+                      joiner
+                    );
               });
-
-              headToHeadIo.io.emit(
-                "headToHead:gameJoined-confirmed",
-                gameId,
-                creator,
-                joiner
-              );
             } else
               console.error(
                 `controller-unexpected error: could not get creator:${creator} or joiner:${joiner}`
@@ -247,7 +261,7 @@ export async function createGameRequest(
   try {
     const createGameRequest = req.body as unknown;
 
-    if (!isGameRequestBody(createGameRequest))
+    if (!isCreateGameRequestBody(createGameRequest))
       return res
         .status(400)
         .json({ message: "create game request incomplete/invalid" });
@@ -287,7 +301,7 @@ export async function joinGameRequest(
   try {
     const joinGameRequest = req.body as unknown;
 
-    if (!isGameRequestBody(joinGameRequest))
+    if (!isJoinGameRequestBody(joinGameRequest))
       return res
         .status(400)
         .json({ message: "join game request incomplete/invalid" });
@@ -317,13 +331,11 @@ export async function joinGameRequest(
 
     let gameId = await getGameIdFromLogs(joinGameRequest.txHash);
 
-    let createdGameReq_ID = await getCreatedGame_Id_By_gameId(gameId);
+    let createdGameReq_ID = await getCreateGameRequestID_By_GameId(gameId);
 
     if (createdGameReq_ID === undefined) throw "game not created yet";
 
     const gameReq = await getGameReqById(createdGameReq_ID);
-
-    console.log("joinGameRequest-gameReq:", gameReq);
 
     let gameIdentifier: string | null;
 
@@ -351,7 +363,7 @@ export async function joinGameRequest(
     };
     return res.status(201).json(joinGameRequestResponse);
   } catch (e) {
-    console.error("joinGameRequest:", e);
+    console.error("joinGameRequest-error:", e);
     res.status(500).json({ message: error500Message });
   }
 }
@@ -376,7 +388,8 @@ export async function markPlayerAsReady(
     const notAPlayerInGame = await isUserNot_a_PlayerInGame(
       gameId,
       playerType,
-      req.body.userAddress
+      req.body.userAddress,
+      JOIN_PLAYER_NUMBER
     );
 
     if (notAPlayerInGame)
@@ -401,21 +414,28 @@ export async function markPlayerAsReady(
 
     res.status(200).json({ isMarkReadySuccess: true, playerType });
 
-    if (await areAllPlayersReady(ids)) {
-      const identifiers = await getGameIdentifiers(ids);
+    if (await areAllPlayersReady(ids.createdGame_ID)) {
+      const identifiers = await getGameIdentifiers(ids.createdGame_ID);
 
-      if (!identifiers || !identifiers.joinGameIdentifier)
+      if (!identifiers || identifiers.joinGameIdentifiers.length === 0)
         return console.error("identifiers should exist:", ids);
 
-      const { createGameIdentifier, joinGameIdentifier } = identifiers;
+      const { createGameIdentifier, joinGameIdentifiers } = identifiers;
 
       headToHeadIo.io
         .to(createGameIdentifier)
-        .to(joinGameIdentifier)
+        // .to(joinGameIdentifier)
         .emit("headToHead:allPlayersReady-confirmed");
 
+      joinGameIdentifiers.forEach((joinGameIdentifier) => {
+        if (joinGameIdentifier)
+          headToHeadIo.io
+            .to(joinGameIdentifier)
+            .emit("headToHead:allPlayersReady-confirmed");
+      });
+
       setTimeout(
-        () => startCountDown(createGameIdentifier, joinGameIdentifier, gameId),
+        () => startCountDown(createGameIdentifier, joinGameIdentifiers, gameId),
         FIVE_SECONDS
       );
     }
@@ -425,7 +445,7 @@ export async function markPlayerAsReady(
   }
 }
 
-export async function startGame(
+export async function startHeadToHead(
   req: Request,
   res: Response,
   next: NextFunction
@@ -439,11 +459,15 @@ export async function startGame(
         .json({ message: "start game request incomplete/invalid" });
 
     const { gameId, playerType } = startHeadToHeadBody;
+    console.log("startHeadToHeadBody:", startHeadToHeadBody);
+    const playerNumber =
+      playerType === "creator" ? undefined : JOIN_PLAYER_NUMBER;
 
     const notAPlayerInGame = await isUserNot_a_PlayerInGame(
       gameId,
       playerType,
-      req.body.userAddress
+      req.body.userAddress,
+      playerNumber
     );
 
     if (notAPlayerInGame)
@@ -456,20 +480,46 @@ export async function startGame(
 
     if (isUnableToStartGame)
       return res.status(400).json({ message: "cannot start game yet" });
+
+    const isAlreadyStarted = await isHeadToHeadInserted(
+      gameId,
+      playerType,
+      playerNumber
+    );
+
+    if (isAlreadyStarted)
+      return res.status(400).json({ message: "game is already started" });
+
+    const headtoHeadId = await insertHeadToHeadAndGetInsertedId(
+      gameId,
+      playerType,
+      playerNumber
+    );
+
+    const gameType = await getGameTypeFromGameId(gameId);
+
+    if (!isGameType(gameType)) throw "not a valid game type";
+
+    const runningGameId = await insertGameAndReturnId(gameType, headtoHeadId);
+
+    return res.status(201).json({
+      isHeadToHeadStarted: true,
+      runningGameId: runningGameId,
+    });
   } catch (e) {
-    console.error("markPlayerAsReady-error:", e);
+    console.error("startGame:", e);
     res.status(500).json({ message: error500Message });
   }
 }
 
 function startCountDown(
   _createGameIdentifier: string,
-  _joinGameIdentifier: string,
+  _joinGameIdentifiers: (string | null)[],
   _gameId: number
 ) {
   countDownToGameStart(
     _createGameIdentifier,
-    _joinGameIdentifier,
+    _joinGameIdentifiers,
     _gameId,
     STARTING_COUNT
   );
@@ -477,25 +527,31 @@ function startCountDown(
 
 function countDownToGameStart(
   _createGameIdentifier: string,
-  _joinGameIdentifier: string,
+  _joinGameIdentifiers: (string | null)[],
   _gameID: number,
   _count: number
 ) {
   if (_count === 0) {
-    enableStartAndSignal(_createGameIdentifier, _joinGameIdentifier, _gameID);
+    startAndSignal(_createGameIdentifier, _joinGameIdentifiers, _gameID);
     return;
   }
 
   headToHeadIo.io
     .to(_createGameIdentifier)
-    .to(_joinGameIdentifier)
     .emit("headToHead:countdown", _count);
+
+  _joinGameIdentifiers.forEach((joinGameIdentifier) => {
+    if (joinGameIdentifier)
+      headToHeadIo.io
+        .to(joinGameIdentifier)
+        .emit("headToHead:countdown", _count);
+  });
 
   setTimeout(
     () =>
       countDownToGameStart(
         _createGameIdentifier,
-        _joinGameIdentifier,
+        _joinGameIdentifiers,
         _gameID,
         _count - 1
       ),
@@ -503,44 +559,58 @@ function countDownToGameStart(
   );
 }
 
-async function enableStartAndSignal(
+async function startAndSignal(
   _createGameIdentifier: string,
-  _joinGameIdentifier: string,
+  _joinGameIdentifiers: (string | null)[],
   _gameId: number
 ) {
-  const createdGameReqId = await getCreatedGame_Id_By_gameId(_gameId);
+  const createdGameReqId = await getCreateGameRequestID_By_GameId(_gameId);
   if (createdGameReqId === undefined)
     throw `startHeadToHeadGame: no game created for gameId:${_gameId}`;
   await setGameToCanStart(createdGameReqId);
 
-  headToHeadIo.io
-    .to(_createGameIdentifier)
-    .to(_joinGameIdentifier)
-    .emit("headToHead:canStart");
+  headToHeadIo.io.to(_createGameIdentifier).emit("headToHead:canStart");
 
-  headToHeadIo.io
-    .to(_createGameIdentifier)
-    .to(_joinGameIdentifier)
-    .emit("headToHead:canStart");
+  _joinGameIdentifiers.forEach((joinGameIdentifier) => {
+    if (joinGameIdentifier)
+      headToHeadIo.io.to(joinGameIdentifier).emit("headToHead:canStart");
+  });
 
   setTimeout(() => closeGameStart(createdGameReqId), OPEN_START_FOR_TIME);
 }
 
-const STARTING_COUNT = 5;
-const COUNTDOWN_DELAY_SECS = 2;
-const OPEN_START_FOR_TIME = 15000;
-const FIVE_SECONDS = 5000;
-
 async function isUserNot_a_PlayerInGame(
   _gameID: number,
   _playerType: PlayerType,
-  _userAddress: string
+  _userAddress: string,
+  _playerNumber: number | undefined
 ): Promise<boolean> {
   const matchingWalletAddress = await getWalletFromRequestsTable(
     _gameID,
     _playerType,
-    JOIN_PLAYER_NUMBER
+    _playerNumber
   );
 
   return !matchingWalletAddress || matchingWalletAddress !== _userAddress;
 }
+
+async function insertGameAndReturnId(
+  _gameType: GameType,
+  _headToHeadId: number
+): Promise<number> {
+  switch (_gameType) {
+    case "wordle":
+      throw "wordle not implemented yet";
+    case "minesweeper":
+      "minesweeper not implemented yet";
+    case "higherNumber":
+      return await higherNumber.insertHeadToHeadAndReturnId(_headToHeadId);
+    default:
+      throw "game type is invalid";
+  }
+}
+
+const STARTING_COUNT = 5;
+const COUNTDOWN_DELAY_SECS = 2;
+const OPEN_START_FOR_TIME = 600000;
+const FIVE_SECONDS = 5000;

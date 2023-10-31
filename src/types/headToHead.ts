@@ -1,3 +1,5 @@
+import { createGameRequests, joinGameRequests } from "../drizzle/schema/schema";
+
 type Hash = `0x${string & { length: 64 }}`;
 type WalletAddress = `0x${string & { length: 40 }}`;
 
@@ -9,7 +11,13 @@ function isWalletAddress(value: string): value is WalletAddress {
   return /^0x[a-fA-F0-9]{40}$/.test(value);
 }
 
-interface WriteGameRequestBody {
+interface CreateGameRequestBody {
+  gameType: GameType;
+  txHash: Hash;
+  wallet: WalletAddress;
+}
+
+interface JoinGameRequestBody {
   gameType: GameType;
   txHash: Hash;
   wallet: WalletAddress;
@@ -30,7 +38,7 @@ interface JoinGameRequestResponse {
   joinGameIdentifier: string;
 }
 
-interface processedGame_IDs {
+interface twoPlayerGame_IDs {
   createdGame_ID: number;
   joinedGame_ID: number;
 }
@@ -46,10 +54,15 @@ function isHeadToHeadReqBody(value: unknown): value is HeadToHeadReqBody {
   return playerTypeExists && gameIdExists;
 }
 
-function isGameRequestBody(value: unknown): value is WriteGameRequestBody {
+function isCreateGameRequestBody(
+  value: unknown
+): value is CreateGameRequestBody {
   if (typeof value !== "object" || value === null) return false;
 
-  const gameTypeExists = "gameType" in value && value.gameType === "wordle";
+  const gameTypeExists =
+    "gameType" in value &&
+    typeof value.gameType === "string" &&
+    isGameType(value.gameType);
   const txHashExists =
     "txHash" in value &&
     typeof value.txHash === "string" &&
@@ -62,13 +75,36 @@ function isGameRequestBody(value: unknown): value is WriteGameRequestBody {
   return gameTypeExists && txHashExists && creatorWalletExists;
 }
 
-type GameType = "wordle" | "minesweeper" | "higerNumber";
+function isJoinGameRequestBody(value: unknown): value is JoinGameRequestBody {
+  if (typeof value !== "object" || value === null) return false;
+
+  const txHashExists =
+    "txHash" in value &&
+    typeof value.txHash === "string" &&
+    isHash(value.txHash);
+  const joinerWalletExists =
+    "wallet" in value &&
+    typeof value.wallet === "string" &&
+    isWalletAddress(value.wallet);
+
+  return txHashExists && joinerWalletExists;
+}
+
+const GAME_TYPES_ARR = ["wordle", "minesweeper", "higherNumber"] as const;
+type GameType = (typeof GAME_TYPES_ARR)[number];
+
+function isGameType(_str: string): _str is GameType {
+  return (GAME_TYPES_ARR as readonly string[]).includes(_str);
+}
 
 type PlayerType = "creator" | "joiner";
 
 interface DatabaseRowWithID {
   id: number;
 }
+
+type CreateGameRequest = typeof createGameRequests.$inferSelect;
+type JoinGameRequest = typeof joinGameRequests.$inferSelect;
 
 type DbRow<
   T extends DatabaseRowWithID,
@@ -86,11 +122,21 @@ export type {
   WalletAddress,
   PlayerType,
   GameType,
-  processedGame_IDs,
+  twoPlayerGame_IDs,
   CreateGameRequestResponse,
   JoinGameRequestResponse,
   DatabaseRowWithID,
   DbRow,
+  CreateGameRequest,
+  JoinGameRequest,
 };
 
-export { isWalletAddress, isHash, isGameRequestBody, isHeadToHeadReqBody };
+export {
+  isWalletAddress,
+  isHash,
+  isCreateGameRequestBody,
+  isJoinGameRequestBody,
+  isHeadToHeadReqBody,
+  GAME_TYPES_ARR,
+  isGameType,
+};

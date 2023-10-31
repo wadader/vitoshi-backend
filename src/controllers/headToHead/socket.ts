@@ -58,7 +58,7 @@ export class HeadToHeadIo {
           },
         });
 
-        console.log("headToHead:gameCreated-request-gameRequest:", gameRequest);
+
         if (!gameRequest) {
           console.log("disconnecting socket");
           socket.emit("headToHead:gameCreated-invalid");
@@ -189,21 +189,24 @@ export class HeadToHeadIo {
               );
 
             join_game_requests.forEach((joinGameReq) => {
-              if (joinGameReq.playerNumber !== userJoinedGame.playerNumber)
-                socket.emit(
-                  "headToHead:gameJoined-confirmed",
-                  joinedGame.gameId,
-                  creator,
-                  joiner
-                );
+              // if (joinGameReq.playerNumber !== userJoinedGame.playerNumber)
+              if (joinGameReq.joinGameIdentifier)
+                this.io
+                  .to(joinGameReq.joinGameIdentifier)
+                  .emit(
+                    "headToHead:gameJoined-confirmed",
+                    joinedGame.gameId,
+                    creator,
+                    joiner
+                  );
             });
 
-            socket.emit(
-              "headToHead:gameJoined-confirmed",
-              joinedGame.gameId,
-              creator,
-              joiner
-            );
+            // socket.emit(
+            //   "headToHead:gameJoined-confirmed",
+            //   joinedGame.gameId,
+            //   creator,
+            //   joiner
+            // );
           } else
             console.error(
               `socket-unexpected error: could not get creator:${creator} or joiner:${joiner}`

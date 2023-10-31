@@ -23,6 +23,7 @@ CREATE TABLE `create_game_requests` (
 	`created_game_id` int,
 	`is_creator_ready` boolean NOT NULL DEFAULT false,
 	`can_start_game` boolean NOT NULL DEFAULT false,
+	`is_game_complete` boolean NOT NULL DEFAULT false,
 	CONSTRAINT `create_game_requests_id` PRIMARY KEY(`id`),
 	CONSTRAINT `create_game_requests_creation_tx_hash_unique` UNIQUE(`creation_tx_hash`)
 );
@@ -57,20 +58,19 @@ CREATE TABLE `generated_number` (
 	CONSTRAINT `generated_number_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
-CREATE TABLE `head_to_head_records` (
+CREATE TABLE `head_to_head` (
 	`id` int AUTO_INCREMENT NOT NULL,
 	`is_head_to_head` boolean NOT NULL,
 	`is_creator_game` boolean NOT NULL,
 	`is_joiner_game` boolean NOT NULL,
 	`cgr_id` int,
 	`jgr_id` int,
-	CONSTRAINT `head_to_head_records_id` PRIMARY KEY(`id`)
+	CONSTRAINT `head_to_head_id` PRIMARY KEY(`id`)
 );
 --> statement-breakpoint
 CREATE TABLE `higher_numbers` (
 	`id` int AUTO_INCREMENT NOT NULL,
 	`player_id` int NOT NULL,
-	`is_higher_number_running` boolean NOT NULL DEFAULT false,
 	`submitted_number` int,
 	`hthr_id` int,
 	CONSTRAINT `higher_numbers_id` PRIMARY KEY(`id`)
@@ -139,6 +139,13 @@ CREATE TABLE `wallet` (
 	CONSTRAINT `address` UNIQUE(`address`)
 );
 --> statement-breakpoint
+CREATE TABLE `winners` (
+	`id` int AUTO_INCREMENT NOT NULL,
+	`cgr_id` int NOT NULL,
+	`winner` int NOT NULL,
+	CONSTRAINT `winners_id` PRIMARY KEY(`id`)
+);
+--> statement-breakpoint
 CREATE TABLE `wordles` (
 	`wordle_id` int AUTO_INCREMENT NOT NULL,
 	`word` varchar(255) NOT NULL,
@@ -160,11 +167,13 @@ ALTER TABLE `contestant_traits` ADD CONSTRAINT `contestant_traits_trait_id_trait
 ALTER TABLE `contestant_traits` ADD CONSTRAINT `contestant_traits_trait_value_id_trait_values_id_fk` FOREIGN KEY (`trait_value_id`) REFERENCES `trait_values`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `create_game_requests` ADD CONSTRAINT `create_game_requests_game_type_game_types_id_fk` FOREIGN KEY (`game_type`) REFERENCES `game_types`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `create_game_requests` ADD CONSTRAINT `create_game_requests_created_game_id_created_games_id_fk` FOREIGN KEY (`created_game_id`) REFERENCES `created_games`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE `head_to_head_records` ADD CONSTRAINT `head_to_head_records_cgr_id_create_game_requests_id_fk` FOREIGN KEY (`cgr_id`) REFERENCES `create_game_requests`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE `head_to_head_records` ADD CONSTRAINT `head_to_head_records_jgr_id_join_game_requests_id_fk` FOREIGN KEY (`jgr_id`) REFERENCES `join_game_requests`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE `head_to_head` ADD CONSTRAINT `head_to_head_cgr_id_create_game_requests_id_fk` FOREIGN KEY (`cgr_id`) REFERENCES `create_game_requests`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE `head_to_head` ADD CONSTRAINT `head_to_head_jgr_id_join_game_requests_id_fk` FOREIGN KEY (`jgr_id`) REFERENCES `join_game_requests`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `higher_numbers` ADD CONSTRAINT `higher_numbers_player_id_players_player_id_fk` FOREIGN KEY (`player_id`) REFERENCES `players`(`player_id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE `higher_numbers` ADD CONSTRAINT `higher_numbers_hthr_id_head_to_head_records_id_fk` FOREIGN KEY (`hthr_id`) REFERENCES `head_to_head_records`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE `higher_numbers` ADD CONSTRAINT `higher_numbers_hthr_id_head_to_head_id_fk` FOREIGN KEY (`hthr_id`) REFERENCES `head_to_head`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `join_game_requests` ADD CONSTRAINT `join_game_requests_joined_game_table_id_joined_games_id_fk` FOREIGN KEY (`joined_game_table_id`) REFERENCES `joined_games`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `join_game_requests` ADD CONSTRAINT `join_game_requests_game_request_id_create_game_requests_id_fk` FOREIGN KEY (`game_request_id`) REFERENCES `create_game_requests`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `trait_values` ADD CONSTRAINT `trait_values_trait_id_traits_id_fk` FOREIGN KEY (`trait_id`) REFERENCES `traits`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE `winners` ADD CONSTRAINT `winners_cgr_id_create_game_requests_id_fk` FOREIGN KEY (`cgr_id`) REFERENCES `create_game_requests`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE `winners` ADD CONSTRAINT `winners_winner_head_to_head_id_fk` FOREIGN KEY (`winner`) REFERENCES `head_to_head`(`id`) ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE `wordles` ADD CONSTRAINT `wordles_player_id_players_player_id_fk` FOREIGN KEY (`player_id`) REFERENCES `players`(`player_id`) ON DELETE no action ON UPDATE no action;

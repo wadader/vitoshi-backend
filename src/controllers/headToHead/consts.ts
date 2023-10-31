@@ -9,7 +9,7 @@ const GAME_LOCK = {
 } as const;
 
 // for a 2 player game,
-const NUMBER_OF_PLAYERS = 1;
+const NUMBER_OF_PLAYERS = 2;
 
 // for a 2 player game,
 const JOIN_PLAYER_NUMBER = 1;

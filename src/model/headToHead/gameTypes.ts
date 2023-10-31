@@ -1,7 +1,7 @@
 import { drizzleDb } from "../../database/database";
 import { gameTypes } from "../../drizzle/schema/schema";
 
-import { GameType } from "../../types/headToHead";
+import { GAME_TYPES_ARR, GameType } from "../../types/headToHead";
 
 export async function areGameTypesDefined() {
   try {
@@ -9,9 +9,8 @@ export async function areGameTypesDefined() {
 
     if (allGameTypes.length === 0) {
       for (let i = 0; i < NUMBER_OF_GAMES; i++) {
-        const gameType = GAME_TYPES[i];
-        if (gameType)
-          await drizzleDb.insert(gameTypes).values({ name: gameType });
+        const gameType = GAME_TYPES_ARR[i];
+        await drizzleDb.insert(gameTypes).values({ name: gameType });
       }
       allGameTypes = await drizzleDb.query.gameTypes.findMany();
     }
@@ -19,7 +18,7 @@ export async function areGameTypesDefined() {
     if (allGameTypes.length !== NUMBER_OF_GAMES)
       throw "number of game types do not match";
 
-    const GAME_TYPES_COPY = structuredClone(GAME_TYPES).sort(function (a, b) {
+    const GAME_TYPES_COPY = [...GAME_TYPES_ARR].sort(function (a, b) {
       if (a < b) {
         return -1;
       }
@@ -41,7 +40,8 @@ export async function areGameTypesDefined() {
 
     const areGameTypesMismatched = GAME_TYPES_COPY.some((gameType, idx) => {
       const type = allGameTypes[idx];
-      gameType !== (type && type.name);
+      if (!type) return true;
+      return gameType !== type.name;
     });
 
     if (areGameTypesMismatched) throw "game types mismatched";
@@ -53,5 +53,4 @@ export async function areGameTypesDefined() {
   }
 }
 
-const GAME_TYPES: GameType[] = ["wordle", "minesweeper","higerNumber"];
-const NUMBER_OF_GAMES = GAME_TYPES.length;
+const NUMBER_OF_GAMES = GAME_TYPES_ARR.length;

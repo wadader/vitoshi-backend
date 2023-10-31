@@ -12,6 +12,7 @@ import {
   index,
   double,
   float,
+  foreignKey,
 } from "drizzle-orm/mysql-core";
 
 export const contestantTraits = mysqlTable(
@@ -194,6 +195,7 @@ export const createGameRequests = mysqlTable("create_game_requests", {
   createdGame: int("created_game_id").references(() => createdGames.id),
   isCreatorReady: boolean("is_creator_ready").notNull().default(false),
   canStartGame: boolean("can_start_game").default(false).notNull(),
+  isGameCompleted: boolean("is_game_complete").default(false).notNull(),
 });
 
 export const joinGameRequests = mysqlTable("join_game_requests", {
@@ -231,24 +233,22 @@ export const higherNumbers = mysqlTable("higher_numbers", {
   playerId: int("player_id")
     .notNull()
     .references(() => players.playerId),
-  isHigherNumberRunning: boolean("is_higher_number_running")
-    .default(false)
-    .notNull(),
   submittedNumber: int("submitted_number"),
-  headToHeadRecordId: int("hthr_id").references(
-    () => headToHeadRecords.id
-  ),
+  headToHeadRecordId: int("hthr_id").references(() => headToHeadRecords.id),
 });
 
-export const headToHeadRecords = mysqlTable("head_to_head_records", {
+export const headToHeadRecords = mysqlTable("head_to_head", {
   id: int("id").primaryKey().autoincrement(),
   isHeadToHead: boolean("is_head_to_head").notNull(),
   isCreator: boolean("is_creator_game").notNull(),
   isJoiner: boolean("is_joiner_game").notNull(),
-  createGameRequestId: int("cgr_id").references(
-    () => createGameRequests.id
-  ),
-  joinGameRequestId: int("jgr_id").references(
-    () => joinGameRequests.id
-  ),
+  createGameRequestId: int("cgr_id").references(() => createGameRequests.id),
+  joinGameRequestId: int("jgr_id").references(() => joinGameRequests.id),
+});
+
+export const winners = mysqlTable("winners", {
+  id: int("id").primaryKey().autoincrement(),
+  winningGame: int("winner")
+    .references(() => headToHeadRecords.id)
+    .notNull(),
 });

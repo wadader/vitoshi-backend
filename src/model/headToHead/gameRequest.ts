@@ -1,12 +1,14 @@
 import {
+  CreateGameRequest,
   DatabaseRowWithID,
   DbRow,
   GameType,
   Hash,
+  JoinGameRequest,
   PlayerType,
   WalletAddress,
   isWalletAddress,
-  processedGame_IDs,
+  twoPlayerGame_IDs,
 } from "../../types/headToHead";
 import { drizzleDb } from "../../database/database";
 import { and, eq, inArray, or } from "drizzle-orm";
@@ -23,7 +25,7 @@ import { encryptor } from "../init";
 async function getWalletFromRequestsTable(
   _gameId: number,
   _playerType: PlayerType,
-  _playerNumber: number
+  _playerNumber: number | undefined
 ): Promise<undefined | WalletAddress> {
   if (_playerType === "creator") {
     const gameArr = await drizzleDb
@@ -41,6 +43,9 @@ async function getWalletFromRequestsTable(
     if (isWalletAddress(creatorWallet)) return creatorWallet;
     else throw `wallet saved is not wallet type:${creatorWallet}`;
   } else {
+    if (_playerNumber === undefined)
+      throw "getting wallet for joiner, but no join number specified";
+
     const gameArr = await drizzleDb
       .select()
       .from(joinGameRequests)
@@ -61,7 +66,7 @@ async function getWalletFromRequestsTable(
   }
 }
 
-async function readyPlayer(ids: processedGame_IDs, _playerType: PlayerType) {
+async function readyPlayer(ids: twoPlayerGame_IDs, _playerType: PlayerType) {
   const { createdGame_ID, joinedGame_ID } = ids;
 
   if (_playerType === "creator") {
@@ -155,12 +160,31 @@ async function addCreatedGameToRequest(
 //     .where(eq(joinGameRequests.joinHash, _joinHash));
 // }
 
-async function getCreatedAndJoined_ID_From_GameID(
+async function getCreatedAndJoined_ID_By_GameID(
   _gameId: number,
   _joinPlayerNumber: number
 ) {
+  let joinResult = await drizzleDb
+    .select()
+    .from(joinGameRequests)
+    .innerJoin(
+      createGameRequests,
+      eq(createGameRequests.id, joinGameRequests.createGameRequestId)
+    )
+    .leftJoin(createdGames, eq(createdGames.id, createGameRequests.createdGame))
+    .leftJoin(joinedGames, eq(joinedGames.id, joinGameRequests.joinedGame))
+    .where(
+      and(
+        eq(createdGames.gameId, _gameId),
+        eq(joinedGames.gameId, _gameId),
+        eq(joinedGames.playerNumber, _joinPlayerNumber)
+      )
+    );
+
+  console.log("joinResult:", joinResult);
+
   const createdGame_ID_Promise = getCreatedGame_Id_By_gameId(_gameId);
-  const joinedGame_ID_Promise = getJoinedGame_Id_By_gameId(
+  const joinedGame_ID_Promise = getJoinedGame_Id_By_gameIdAndJoinerPlayerNumber(
     _gameId,
     _joinPlayerNumber
   );
@@ -170,7 +194,7 @@ async function getCreatedAndJoined_ID_From_GameID(
     joinedGame_ID_Promise,
   ]);
 
-  if (createdGame_ID === undefined || joinedGame_ID === undefined) return false;
+  if (createdGame_ID === undefined || joinedGame_ID === undefined) return;
 
   return { createdGame_ID, joinedGame_ID };
 }
@@ -187,11 +211,11 @@ async function getCreatedGame_Id_By_gameId(
   if (result !== undefined) return result.id;
 }
 
-async function getJoinedGame_Id_By_gameId(
+async function getJoinedGame_Id_By_gameIdAndJoinerPlayerNumber(
   _gameId: number,
   _joinPlayerNumber: number
 ): Promise<number | undefined> {
-  const result = await drizzleDb.query.joinedGames.findFirst({
+  const query = drizzleDb.query.joinedGames.findFirst({
     where: and(
       eq(joinedGames.gameId, _gameId),
       eq(joinedGames.playerNumber, _joinPlayerNumber)
@@ -200,6 +224,9 @@ async function getJoinedGame_Id_By_gameId(
       id: true,
     },
   });
+
+  const result = await query;
+
   if (result !== undefined) return result.id;
 }
 
@@ -215,9 +242,6 @@ async function getJoinGameReqBy_JoinGameIdentifer(_joinGameIdentifier: string) {
 
 async function getAllGameReqBy_JoinGameIdentifer(_joinGameIdentifier: string) {
   try {
-    type CreateGameRequest = typeof createGameRequests.$inferSelect;
-    type JoinGameRequest = typeof joinGameRequests.$inferSelect;
-
     const getCreateGameReqIdQuery = drizzleDb
       .select({ createGameRequestId: joinGameRequests.createGameRequestId })
       .from(joinGameRequests)
@@ -312,7 +336,7 @@ async function getGameReqByCreateGameReqId(_createGameRequest_ID: number) {
 }
 
 async function getIsPlayerReady(
-  ids: processedGame_IDs,
+  ids: twoPlayerGame_IDs,
   playerType: PlayerType
 ): Promise<boolean> {
   let isPlayerReady: boolean | null | undefined;
@@ -343,15 +367,15 @@ async function insertCreateGameRequestAndGetIdentifier(
     .encrypt(Buffer.from(gameIdentifierString))
     .toString();
 
-  const gameType = await drizzleDb.query.gameTypes.findFirst({
+  const gameTypeIDObj = await drizzleDb.query.gameTypes.findFirst({
     where: eq(gameTypes.name, _gameType),
     columns: { id: true },
   });
 
-  if (gameType === undefined) throw "invalid game type";
+  if (gameTypeIDObj === undefined) throw "invalid game type";
 
   await drizzleDb.insert(createGameRequests).values({
-    gameTypeId: gameType.id,
+    gameTypeId: gameTypeIDObj.id,
     numberOfPlayers: _numberOfPlayers,
     creationHash: _txHash,
     creatorWallet: _creatorWallet,
@@ -372,18 +396,16 @@ async function getCreatedGameWithHash(
   if (foundGame) return foundGame.id;
 }
 
-async function areAllPlayersReady(ids: processedGame_IDs): Promise<boolean> {
-  const { createdGame_ID } = ids;
-
+async function areAllPlayersReady(_createdGame_ID: number): Promise<boolean> {
   const isCreatorReady_Promise = drizzleDb
     .selectDistinct({ isCreatorReady: createGameRequests.isCreatorReady })
     .from(createGameRequests)
-    .where(eq(createGameRequests.createdGame, createdGame_ID));
+    .where(eq(createGameRequests.createdGame, _createdGame_ID));
 
   const areAllJoinerReady_Promise = drizzleDb
     .select({ isJoinerReady: joinGameRequests.isJoinerReady })
     .from(joinGameRequests)
-    .where(eq(joinGameRequests.createGameRequestId, createdGame_ID));
+    .where(eq(joinGameRequests.createGameRequestId, _createdGame_ID));
 
   const [isCreatorReadyArr, areAllJoinersReadyArr] = await Promise.all([
     isCreatorReady_Promise,
@@ -400,47 +422,63 @@ async function areAllPlayersReady(ids: processedGame_IDs): Promise<boolean> {
 }
 
 async function getGameIdentifiers(
-  ids: processedGame_IDs
-): Promise<GameIdentifiers | false> {
-  const { createdGame_ID, joinedGame_ID } = ids;
-
-  const createGameIdentifierPromise = drizzleDb
-    .selectDistinct({
+  _createdGame_ID: number
+): Promise<GameIdentifiers | undefined> {
+  const identifiersArr = await drizzleDb
+    .select({
       createGameIdentifier: createGameRequests.createGameIdentifier,
+      joinGameIdentifier: joinGameRequests.joinGameIdentifier,
     })
     .from(createGameRequests)
-    .where(eq(createGameRequests.createdGame, createdGame_ID));
+    .innerJoin(
+      joinGameRequests,
+      eq(joinGameRequests.createGameRequestId, createGameRequests.id)
+    )
+    .where(eq(createGameRequests.createdGame, _createdGame_ID));
 
-  const joinGameIdentifierPromise = drizzleDb
-    .selectDistinct({ joinGameIdentifier: joinGameRequests.joinGameIdentifier })
-    .from(joinGameRequests)
-    .where(eq(joinGameRequests.joinedGame, joinedGame_ID));
+  const joinGameIdentifiersArr = identifiersArr.map(
+    (identifier) => identifier.joinGameIdentifier
+  );
 
-  const [createGameIdentifierArr, joinGameIdentifierArr] = await Promise.all([
-    createGameIdentifierPromise,
-    joinGameIdentifierPromise,
-  ]);
+  if (identifiersArr.length === 0) return;
 
-  const createGameIdentifier =
-    createGameIdentifierArr[0] &&
-    createGameIdentifierArr[0].createGameIdentifier;
-  const joinGameIdentifier =
-    joinGameIdentifierArr[0] && joinGameIdentifierArr[0].joinGameIdentifier;
+  return {
+    joinGameIdentifiers: joinGameIdentifiersArr,
+    createGameIdentifier: identifiersArr[0].createGameIdentifier,
+  };
+  // // const joinGameIdentifierPromise = drizzleDb
+  // //   .selectDistinct({ joinGameIdentifier: joinGameRequests.joinGameIdentifier })
+  // //   .from(joinGameRequests)
+  // //   .where(eq(joinGameRequests.joinedGame, joinedGame_ID));
 
-  if (createGameIdentifier && joinGameIdentifier)
-    return {
-      createGameIdentifier,
-      joinGameIdentifier,
-    };
+  // // const [createGameIdentifierArr, joinGameIdentifierArr] = await Promise.all([
+  // //   createGameIdentifierPromise,
+  // //   joinGameIdentifierPromise,
+  // // ]);
 
-  return false;
+  // const createGameIdentifier =
+  //   createGameIdentifierArr[0] &&
+  //   createGameIdentifierArr[0].createGameIdentifier;
+  // const joinGameIdentifier =
+  //   joinGameIdentifierArr[0] && joinGameIdentifierArr[0].joinGameIdentifier;
+
+  // if (createGameIdentifier && joinGameIdentifier)
+  //   return {
+  //     createGameIdentifier,
+  //     joinGameIdentifier,
+  //   };
+
+  // return false;
 }
 
 async function getCanStartBy_GameID(_gameID: number) {
   const rows = await drizzleDb
     .select({ canStartGame: createGameRequests.canStartGame })
     .from(createGameRequests)
-    .innerJoin(createdGames, eq(createdGames.id, createGameRequests.id))
+    .innerJoin(
+      createdGames,
+      eq(createdGames.id, createGameRequests.createdGame)
+    )
     .where(eq(createdGames.gameId, _gameID));
 
   if (rows.length !== 1) return;
@@ -462,6 +500,22 @@ async function setGameToStopStart(_gameReq_ID: number) {
     .where(eq(createGameRequests.id, _gameReq_ID));
 }
 
+async function getGameTypeFromGameId(_gameId: number): Promise<string> {
+  const gameTypeArr = await drizzleDb
+    .select({ game: gameTypes.name })
+    .from(createGameRequests)
+    .innerJoin(
+      createdGames,
+      eq(createdGames.id, createGameRequests.createdGame)
+    )
+    .innerJoin(gameTypes, eq(gameTypes.id, createGameRequests.gameTypeId))
+    .where(eq(createdGames.gameId, _gameId));
+
+  if (gameTypeArr.length !== 1) throw "game type isn't defined for this gameId";
+
+  return gameTypeArr[0].game;
+}
+
 export {
   getWalletFromRequestsTable,
   readyPlayer,
@@ -470,13 +524,13 @@ export {
   getCreateGameRequestByCreationHash,
   addCreatedGameToRequest,
   getCreatedGame_Id_By_gameId,
-  getJoinedGame_Id_By_gameId,
+  getJoinedGame_Id_By_gameIdAndJoinerPlayerNumber as getJoinedGame_Id_By_gameId,
   getGameReqByCreateGameReqId as getGameReqById,
   getIsPlayerReady,
   insertCreateGameRequestAndGetIdentifier,
   getCreatedGameWithHash,
   areAllPlayersReady,
-  getCreatedAndJoined_ID_From_GameID as getCreatedAndJoined_ID_By_GameID,
+  getCreatedAndJoined_ID_By_GameID,
   getGameIdentifiers,
   setGameToCanStart,
   setGameToStopStart,
@@ -484,12 +538,13 @@ export {
   getCreateGameReqBy_GameId as getGameReqBy_GameId,
   getAllGameReqBy_JoinGameIdentifer,
   getJoinGameReqBy_JoinGameIdentifer,
-  getJoinGameIdentifierFromJoinHash
+  getJoinGameIdentifierFromJoinHash,
+  getGameTypeFromGameId,
 };
 
 interface GameIdentifiers {
   createGameIdentifier: string;
-  joinGameIdentifier: string | null;
+  joinGameIdentifiers: (string | null)[];
 }
 
 function convertTo_OneToManyObject<

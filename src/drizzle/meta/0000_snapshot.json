@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "c84fe147-813c-45ac-9132-8a7384413ae8",
+  "id": "99a04c88-242c-4a8a-8689-1c665e2e1d2f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "contestant_traits": {
@@ -189,6 +189,14 @@
         },
         "can_start_game": {
           "name": "can_start_game",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "is_game_complete": {
+          "name": "is_game_complete",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -403,8 +411,8 @@
       },
       "uniqueConstraints": {}
     },
-    "head_to_head_records": {
-      "name": "head_to_head_records",
+    "head_to_head": {
+      "name": "head_to_head",
       "columns": {
         "id": {
           "name": "id",
@@ -451,9 +459,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "head_to_head_records_cgr_id_create_game_requests_id_fk": {
-          "name": "head_to_head_records_cgr_id_create_game_requests_id_fk",
-          "tableFrom": "head_to_head_records",
+        "head_to_head_cgr_id_create_game_requests_id_fk": {
+          "name": "head_to_head_cgr_id_create_game_requests_id_fk",
+          "tableFrom": "head_to_head",
           "tableTo": "create_game_requests",
           "columnsFrom": [
             "cgr_id"
@@ -464,9 +472,9 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "head_to_head_records_jgr_id_join_game_requests_id_fk": {
-          "name": "head_to_head_records_jgr_id_join_game_requests_id_fk",
-          "tableFrom": "head_to_head_records",
+        "head_to_head_jgr_id_join_game_requests_id_fk": {
+          "name": "head_to_head_jgr_id_join_game_requests_id_fk",
+          "tableFrom": "head_to_head",
           "tableTo": "join_game_requests",
           "columnsFrom": [
             "jgr_id"
@@ -479,8 +487,8 @@
         }
       },
       "compositePrimaryKeys": {
-        "head_to_head_records_id": {
-          "name": "head_to_head_records_id",
+        "head_to_head_id": {
+          "name": "head_to_head_id",
           "columns": [
             "id"
           ]
@@ -504,14 +512,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "is_higher_number_running": {
-          "name": "is_higher_number_running",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         },
         "submitted_number": {
           "name": "submitted_number",
@@ -543,10 +543,10 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "higher_numbers_hthr_id_head_to_head_records_id_fk": {
-          "name": "higher_numbers_hthr_id_head_to_head_records_id_fk",
+        "higher_numbers_hthr_id_head_to_head_id_fk": {
+          "name": "higher_numbers_hthr_id_head_to_head_id_fk",
           "tableFrom": "higher_numbers",
-          "tableTo": "head_to_head_records",
+          "tableTo": "head_to_head",
           "columnsFrom": [
             "hthr_id"
           ],
@@ -966,6 +966,70 @@
           ]
         }
       }
+    },
+    "winners": {
+      "name": "winners",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "cgr_id": {
+          "name": "cgr_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "winner": {
+          "name": "winner",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "winners_cgr_id_create_game_requests_id_fk": {
+          "name": "winners_cgr_id_create_game_requests_id_fk",
+          "tableFrom": "winners",
+          "tableTo": "create_game_requests",
+          "columnsFrom": [
+            "cgr_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "winners_winner_head_to_head_id_fk": {
+          "name": "winners_winner_head_to_head_id_fk",
+          "tableFrom": "winners",
+          "tableTo": "head_to_head",
+          "columnsFrom": [
+            "winner"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "winners_id": {
+          "name": "winners_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {}
     },
     "wordles": {
       "name": "wordles",
