@@ -6,7 +6,9 @@ import {
   Hash,
   JoinGameRequest,
   PlayerType,
+  Tx,
   WalletAddress,
+  isGameType,
   isWalletAddress,
   twoPlayerGame_IDs,
 } from "../../types/headToHead";
@@ -19,8 +21,10 @@ import {
   joinGameRequests,
   gameTypes,
   joinedGames,
+  headToHeadRecords,
 } from "../../drizzle/schema/schema";
 import { encryptor } from "../init";
+import { higherNumber } from "../higerNumber.ts/higerNumber";
 
 async function getWalletFromRequestsTable(
   _gameId: number,
@@ -128,7 +132,9 @@ async function getCreateGameRequestByCreationHash(_creationHash: Hash) {
   if (foundGame) return foundGame;
 }
 
-async function getCreateGameRequest__ID_By_GameId(_gameID: number) {
+async function getCreateGameRequest__ID_By_GameId(
+  _gameID: number
+): Promise<number | null> {
   const x = await drizzleDb
     .select()
     .from(createGameRequests)
@@ -138,9 +144,22 @@ async function getCreateGameRequest__ID_By_GameId(_gameID: number) {
     )
     .where(eq(createdGames.gameId, _gameID));
 
-  if (x.length !== 1) return;
+  if (x.length !== 1) return null;
 
   return x[0].create_game_requests.id;
+}
+
+async function getCreateGameRequest_ID_By_Identifier(
+  _identifier: string
+): Promise<number | null> {
+  const x = await drizzleDb
+    .select({ id: createGameRequests.id })
+    .from(createGameRequests)
+    .where(eq(createGameRequests.createGameIdentifier, _identifier));
+
+  if (x.length !== 1) return null;
+
+  return x[0].id;
 }
 
 async function addCreatedGameToRequest(
@@ -163,9 +182,9 @@ async function addCreatedGameToRequest(
 async function getCreatedAndJoined_ID_By_GameID(
   _gameId: number,
   _joinPlayerNumber: number
-) {
+): Promise<twoPlayerGame_IDs | undefined> {
   let joinResult = await drizzleDb
-    .select()
+    .select({ createdGame_ID: createdGames.id, joinedGame_ID: joinedGames.id })
     .from(joinGameRequests)
     .innerJoin(
       createGameRequests,
@@ -181,20 +200,11 @@ async function getCreatedAndJoined_ID_By_GameID(
       )
     );
 
-  console.log("joinResult:", joinResult);
+  if (joinResult.length !== 1) return;
 
-  const createdGame_ID_Promise = getCreatedGame_Id_By_gameId(_gameId);
-  const joinedGame_ID_Promise = getJoinedGame_Id_By_gameIdAndJoinerPlayerNumber(
-    _gameId,
-    _joinPlayerNumber
-  );
+  const { createdGame_ID, joinedGame_ID } = joinResult[0];
 
-  const [createdGame_ID, joinedGame_ID] = await Promise.all([
-    createdGame_ID_Promise,
-    joinedGame_ID_Promise,
-  ]);
-
-  if (createdGame_ID === undefined || joinedGame_ID === undefined) return;
+  if (createdGame_ID === null || joinedGame_ID === null) return;
 
   return { createdGame_ID, joinedGame_ID };
 }
@@ -471,36 +481,7 @@ async function getGameIdentifiers(
   // return false;
 }
 
-async function getCanStartBy_GameID(_gameID: number) {
-  const rows = await drizzleDb
-    .select({ canStartGame: createGameRequests.canStartGame })
-    .from(createGameRequests)
-    .innerJoin(
-      createdGames,
-      eq(createdGames.id, createGameRequests.createdGame)
-    )
-    .where(eq(createdGames.gameId, _gameID));
-
-  if (rows.length !== 1) return;
-
-  return rows[0].canStartGame;
-}
-
-async function setGameToCanStart(_gameReq_ID: number) {
-  await drizzleDb
-    .update(createGameRequests)
-    .set({ canStartGame: true })
-    .where(eq(createGameRequests.id, _gameReq_ID));
-}
-
-async function setGameToStopStart(_gameReq_ID: number) {
-  await drizzleDb
-    .update(createGameRequests)
-    .set({ canStartGame: false })
-    .where(eq(createGameRequests.id, _gameReq_ID));
-}
-
-async function getGameTypeFromGameId(_gameId: number): Promise<string> {
+async function getGameTypeFromGameId(_gameId: number): Promise<GameType> {
   const gameTypeArr = await drizzleDb
     .select({ game: gameTypes.name })
     .from(createGameRequests)
@@ -513,13 +494,102 @@ async function getGameTypeFromGameId(_gameId: number): Promise<string> {
 
   if (gameTypeArr.length !== 1) throw "game type isn't defined for this gameId";
 
-  return gameTypeArr[0].game;
+  const gameType = gameTypeArr[0].game;
+  if (!isGameType(gameType))
+    throw `game type is incorrectly saved in database:${gameType}`;
+
+  return gameType;
+}
+
+async function getGameTypeFromHeadToHeadId(
+  _headToHeadId: number
+): Promise<string> {
+  const gameTypeArr = await drizzleDb
+    .select({ gameTypeName: gameTypes.name })
+    .from(headToHeadRecords)
+    .leftJoin(
+      createGameRequests,
+      eq(createGameRequests.id, headToHeadRecords.createGameRequestId)
+    )
+    .leftJoin(
+      joinGameRequests,
+      eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
+    )
+    .leftJoin(gameTypes, eq(gameTypes.id, createGameRequests.gameTypeId))
+    .where(eq(headToHeadRecords.id, _headToHeadId));
+
+  if (gameTypeArr.length !== 1) throw "game type isn't defined for this gameId";
+
+  const gameType = gameTypeArr[0].gameTypeName;
+  if (!gameType) throw "invalid headToHead ID form getting gameType";
+
+  return gameType;
+}
+
+// this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
+// async function insertGameAndReturnHeadToHeadId(
+//   _gameType: GameType,
+//   _headToHeadId: number
+// ): Promise<number> {
+//   switch (_gameType) {
+//     case "wordle":
+//       throw "wordle not implemented yet";
+//     case "minesweeper":
+//       "minesweeper not implemented yet";
+//     case "higherNumber":
+//       return await higherNumber.insertHeadToHeadAndReturnId(_headToHeadId);
+//     default:
+//       throw "game type is invalid";
+//   }
+// }
+
+// this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
+// async function insertGame<TxDefined extends Tx>(
+//   _gameType: GameType,
+//   _headToHeadId: number,
+//   tx: TxDefined
+// ): Promise<void> {
+
+//   switch (_gameType) {
+//     case "wordle":
+//       throw "wordle not implemented yet";
+//     case "minesweeper":
+//       "minesweeper not implemented yet";
+//     case "higherNumber":
+//       await higherNumber.insertHeadToHead(_headToHeadId);
+//     default:
+//       throw "game type is invalid";
+//   }
+// }
+
+// this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
+async function insertGameInTx(
+  _gameType: GameType,
+  _headToHeadId: number,
+  playerId: number,
+  tx: Tx
+): Promise<void> {
+  switch (_gameType) {
+    case "wordle":
+      throw "wordle not implemented yet";
+
+    case "minesweeper":
+      throw "minesweeper not implemented yet";
+    case "higherNumber":
+      await higherNumber.insertHeadToHeadInTx(_headToHeadId, playerId, tx);
+      break;
+    default:
+      console.error("game type is invalid");
+      console.table({ _gameType, _headToHeadId, playerId, tx });
+      throw `game type is invalid:${_gameType}`;
+  }
 }
 
 export {
   getWalletFromRequestsTable,
   readyPlayer,
   getCreateGameRequest__ID_By_GameId,
+  getCreateGameRequest_ID_By_Identifier,
   insert_JoinGameRequestAndGetIdentifier,
   getCreateGameRequestByCreationHash,
   addCreatedGameToRequest,
@@ -532,14 +602,13 @@ export {
   areAllPlayersReady,
   getCreatedAndJoined_ID_By_GameID,
   getGameIdentifiers,
-  setGameToCanStart,
-  setGameToStopStart,
-  getCanStartBy_GameID,
   getCreateGameReqBy_GameId as getGameReqBy_GameId,
   getAllGameReqBy_JoinGameIdentifer,
   getJoinGameReqBy_JoinGameIdentifer,
   getJoinGameIdentifierFromJoinHash,
   getGameTypeFromGameId,
+  getGameTypeFromHeadToHeadId,
+  insertGameInTx,
 };
 
 interface GameIdentifiers {

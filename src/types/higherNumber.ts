@@ -5,7 +5,7 @@ interface AuthenticatedRequest {
 }
 
 interface HigherNumberPlayRequest extends AuthenticatedRequest {
-  higherNumberId: number;
+  headToHeadRecordId: number;
   submittedNumber: number;
 }
 
@@ -15,8 +15,8 @@ function isHigherNumberPlayRequest(
   return (
     typeof _obj === "object" &&
     _obj !== null &&
-    "higherNumberId" in _obj &&
-    typeof _obj.higherNumberId === "number" &&
+    "headToHeadRecordId" in _obj &&
+    typeof _obj.headToHeadRecordId === "number" &&
     "submittedNumber" in _obj &&
     typeof _obj.submittedNumber === "number" &&
     "userAddress" in _obj &&

@@ -190,11 +190,10 @@ export const createGameRequests = mysqlTable("create_game_requests", {
   creatorWallet: char("creator_wallet", { length: 42 }).notNull(),
   createGameIdentifier: varchar("create_game_identifier", {
     length: 200,
-  }).notNull(),
+  }).notNull().unique(),
   isCreated: boolean("is_created").default(false).notNull(),
   createdGame: int("created_game_id").references(() => createdGames.id),
   isCreatorReady: boolean("is_creator_ready").notNull().default(false),
-  canStartGame: boolean("can_start_game").default(false).notNull(),
   isGameCompleted: boolean("is_game_complete").default(false).notNull(),
 });
 
@@ -204,7 +203,7 @@ export const joinGameRequests = mysqlTable("join_game_requests", {
   joinHash: char("join_tx_hash", { length: 66 }).unique(),
   joinerWallet: char("joiner_wallet", { length: 42 }),
   playerNumber: int("player_number").notNull(),
-  joinGameIdentifier: varchar("join_game_identifier", { length: 200 }),
+  joinGameIdentifier: varchar("join_game_identifier", { length: 200 }).unique(),
   joinedGame: int("joined_game_table_id").references(() => joinedGames.id),
   isJoinerReady: boolean("is_joiner_ready").notNull().default(false),
   createGameRequestId: int("game_request_id")

@@ -32,6 +32,10 @@ export interface AlchemyEnv {
   ALCHEMY_SEPOLIA_URL: string;
 }
 
+export interface GameLockEnv {
+  OWNER_KEY: string;
+}
+
 type OptionalStringProperties<T> = {
   [K in keyof T]: string | undefined;
 };
@@ -42,4 +46,5 @@ export interface EnvClassConstructorArgs {
   dbEnv: OptionalStringProperties<DbEnv>;
   authEnv: OptionalStringProperties<AuthEnv>;
   alchemyEnv: OptionalStringProperties<AlchemyEnv>;
+  gameLockEnv: OptionalStringProperties<GameLockEnv>;
 }

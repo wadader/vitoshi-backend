@@ -5,6 +5,7 @@ import {
   DbEnv,
   EnvClassConstructorArgs,
   GameEnv,
+  GameLockEnv,
 } from "../types/config";
 
 export class Env_Vars {
@@ -29,7 +30,6 @@ export class Env_Vars {
     if (!envArgs.gameEnv.WORDLE_GAMETIME_SECONDS)
       throw "WORDLE_GAMETIME_SECONDS not defined in env";
 
-
     this.Game = {
       TETRIS_KEY: envArgs.gameEnv.TETRIS_KEY,
       TETRIS_GAMETIME_SECONDS: Number(envArgs.gameEnv.TETRIS_GAMETIME_SECONDS),
@@ -52,7 +52,6 @@ export class Env_Vars {
     if (isNaN(this.Game.SLIDER_GAMETIME_SECONDS))
       throw "SLIDER_GAMETIME_SECONDS does not seem like a valid number";
 
-
     if (!envArgs.dbEnv.HOST) throw "DB_HOST not defined in env";
     if (!envArgs.dbEnv.USER) throw "DB_USER not defined in env";
     if (!envArgs.dbEnv.PASSWORD) throw "DB_PASSWORD not defined in env";
@@ -68,7 +67,6 @@ export class Env_Vars {
     };
     if (isNaN(this.Db.PORT)) throw "DB_PORT does not seem like a valid number";
 
-
     if (!envArgs.authEnv.THIRDWEB_AUTH_PRIVATE_KEY)
       throw "THIRDWEB_AUTH_PRIVATE_KEY not defined in env";
     if (!envArgs.authEnv.THIRDWEB_AUTH_DOMAIN)
@@ -81,7 +79,6 @@ export class Env_Vars {
       CHAINID: envArgs.authEnv.CHAINID,
     };
 
-    
     if (!envArgs.alchemyEnv.API_KEY) throw "Alchemy API_KEY not defined in env";
     if (!envArgs.alchemyEnv.ALCHEMY_SEPOLIA_URL)
       throw "Alchemy ALCHEMY_SEPOLIA_URL not defined in env";
@@ -90,11 +87,18 @@ export class Env_Vars {
       API_KEY: envArgs.alchemyEnv.API_KEY,
       ALCHEMY_SEPOLIA_URL: envArgs.alchemyEnv.ALCHEMY_SEPOLIA_URL,
     };
+
+    if (!envArgs.gameLockEnv.OWNER_KEY)
+      throw "Gamelock OWNER_KEY not defined in env";
+    this.GameLock = {
+      OWNER_KEY: envArgs.gameLockEnv.OWNER_KEY,
+    };
   }
-  
+
   readonly App: AppEnv;
   readonly Game: GameEnv;
   readonly Db: DbEnv;
   readonly Auth: AuthEnv;
   readonly Alchemy: AlchemyEnv;
+  readonly GameLock: GameLockEnv;
 }

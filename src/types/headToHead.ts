@@ -1,4 +1,10 @@
+import { MySqlTransaction } from "drizzle-orm/mysql-core";
 import { createGameRequests, joinGameRequests } from "../drizzle/schema/schema";
+import {
+  MySql2PreparedQueryHKT,
+  MySql2QueryResultHKT,
+} from "drizzle-orm/mysql2";
+import { ExtractTablesWithRelations } from "drizzle-orm";
 
 type Hash = `0x${string & { length: 64 }}`;
 type WalletAddress = `0x${string & { length: 40 }}`;
@@ -117,6 +123,21 @@ type DbRow<
   [P in TKey2]: U | null;
 };
 
+type Tx = MySqlTransaction<
+  MySql2QueryResultHKT,
+  MySql2PreparedQueryHKT,
+  typeof import("/home/mba/M/dev/Dan/VG/Backend/vitoshi-backend/src/drizzle/schema/schema"),
+  ExtractTablesWithRelations<
+    typeof import("/home/mba/M/dev/Dan/VG/Backend/vitoshi-backend/src/drizzle/schema/schema")
+  >
+>;
+
+enum WinningPlayer {
+  None = 0,
+  Creator = 1,
+  Joiner = 2,
+}
+
 export type {
   Hash,
   WalletAddress,
@@ -129,6 +150,8 @@ export type {
   DbRow,
   CreateGameRequest,
   JoinGameRequest,
+  Tx,
+  WinningPlayer,
 };
 
 export {

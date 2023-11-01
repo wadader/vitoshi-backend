@@ -1,4 +1,4 @@
-import { ethers } from "ethers";
+import { Wallet, ethers } from "ethers";
 import { GAME_LOCK, JOIN_PLAYER_NUMBER, NUMBER_OF_PLAYERS } from "./consts";
 import { GameLock_contract, GameLock_contract__factory } from "../../contracts";
 import { env_Vars, error500Message } from "../../config/config";
@@ -8,8 +8,8 @@ import {
   GameType,
   JoinGameRequestResponse,
   PlayerType,
+  WinningPlayer,
   isCreateGameRequestBody,
-  isGameType,
   isHash,
   isHeadToHeadReqBody,
   isJoinGameRequestBody,
@@ -30,9 +30,6 @@ import {
   getGameIdentifiers,
   getGameReqById,
   getIsPlayerReady,
-  setGameToCanStart,
-  setGameToStopStart as closeGameStart,
-  getCanStartBy_GameID,
   getCreateGameRequest__ID_By_GameId as getCreateGameRequestID_By_GameId,
   getGameReqBy_GameId,
   getGameTypeFromGameId,
@@ -53,12 +50,9 @@ import {
   joinGameRequests,
   joinedGames,
 } from "../../drizzle/schema/schema";
-import {
-  insertHeadToHeadAndGetInsertedId,
-  isHeadToHeadInserted,
-} from "../../model/headToHead/headToHeadRecords";
-import { higherNumber } from "../../model/higerNumber.ts/higerNumber";
+
 import { eq } from "drizzle-orm";
+import { createHeadToHeadGameAndReturnId } from "../../model/headToHead/headToHead";
 
 class GameLock {
   constructor() {
@@ -128,7 +122,7 @@ class GameLock {
             headToHeadIo.io
               .to(gameReq.createGameIdentifier)
               .emit(
-                "headToHead:gameCreated-confirmed",
+                "headToHead:smartContract:gameCreated-confirmed",
                 gameId,
                 creator,
                 joinerContract
@@ -143,6 +137,9 @@ class GameLock {
     this.gameLockContract.on(
       this.gameLockContract.filters["gameJoined"](),
       async (_gameId, _joiner, gameJoinedEvent) => {
+        console.log("sc:gameJoined-----");
+        console.table({ _gameId, _joiner });
+
         try {
           const txHash = gameJoinedEvent.transactionHash;
 
@@ -168,9 +165,6 @@ class GameLock {
             gameId: gameId,
             playerNumber: PLAYER_NUMBER_FOR_THIS_JOINER,
           });
-
-          console.log("sc:gameJoined-----");
-          console.table({ _gameId, _joiner });
 
           const joinedGame_ID = await getJoinedGame_Id_By_gameId(
             gameId,
@@ -203,9 +197,6 @@ class GameLock {
             // if (gameReq.join_game_requests.length === NUMBER_OF_PLAYERS - 1)
             //   return;
 
-            const joinGameIdentifier =
-              gameReq.join_game_requests[0].joinGameIdentifier;
-
             const { create_game_requests, join_game_requests } = gameReq;
 
             // update joinGameRequest if it exists
@@ -214,11 +205,15 @@ class GameLock {
               .set({ joinedGame: joinedGame_ID })
               .where(eq(joinGameRequests.joinHash, txHash));
 
+            const joinGameIdentifier =
+              gameReq.join_game_requests[0] &&
+              gameReq.join_game_requests[0].joinGameIdentifier;
+
             if (creator && joiner && joinGameIdentifier) {
               headToHeadIo.io
                 .to(create_game_requests.createGameIdentifier)
                 .emit(
-                  "headToHead:gameJoined-confirmed",
+                  "headToHead:smartContract:gameJoined-confirmed",
                   gameId,
                   creator,
                   joiner
@@ -229,16 +224,13 @@ class GameLock {
                   headToHeadIo.io
                     .to(joinGameReq.joinGameIdentifier)
                     .emit(
-                      "headToHead:gameJoined-confirmed",
+                      "headToHead:smartContract:gameJoined-confirmed",
                       gameId,
                       creator,
                       joiner
                     );
               });
-            } else
-              console.error(
-                `controller-unexpected error: could not get creator:${creator} or joiner:${joiner}`
-              );
+            }
           }
         } catch (e) {
           console.error("gameJoin emitted by SC -error:", e);
@@ -249,6 +241,19 @@ class GameLock {
 
   public gameLockContract: GameLock_contract;
   public provider: ethers.providers.JsonRpcProvider;
+
+  public winGame = async (_gameId: number, _winner: WinningPlayer) => {
+    const ownerProvider = new Wallet(
+      env_Vars.GameLock.OWNER_KEY,
+      this.provider
+    );
+    const ownerGameLock = GameLock_contract__factory.connect(
+      GAME_LOCK.SEPOLIA.address,
+      ownerProvider
+    );
+
+    return await ownerGameLock.winGame(_gameId, _winner);
+  };
 }
 
 export const gameLock = new GameLock();
@@ -333,7 +338,7 @@ export async function joinGameRequest(
 
     let createdGameReq_ID = await getCreateGameRequestID_By_GameId(gameId);
 
-    if (createdGameReq_ID === undefined) throw "game not created yet";
+    if (createdGameReq_ID === null) throw "game not created yet";
 
     const gameReq = await getGameReqById(createdGameReq_ID);
 
@@ -415,6 +420,8 @@ export async function markPlayerAsReady(
     res.status(200).json({ isMarkReadySuccess: true, playerType });
 
     if (await areAllPlayersReady(ids.createdGame_ID)) {
+      const gameType = await getGameTypeFromGameId(gameId);
+
       const identifiers = await getGameIdentifiers(ids.createdGame_ID);
 
       if (!identifiers || identifiers.joinGameIdentifiers.length === 0)
@@ -435,7 +442,14 @@ export async function markPlayerAsReady(
       });
 
       setTimeout(
-        () => startCountDown(createGameIdentifier, joinGameIdentifiers, gameId),
+        () =>
+          countDownToGameStart(
+            createGameIdentifier,
+            joinGameIdentifiers,
+            gameId,
+            STARTING_COUNT,
+            gameType
+          ),
         FIVE_SECONDS
       );
     }
@@ -445,94 +459,77 @@ export async function markPlayerAsReady(
   }
 }
 
-export async function startHeadToHead(
-  req: Request,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const startHeadToHeadBody = req.body as unknown;
+// async function startHeadToHead(
+//   req: Request,
+//   res: Response,
+//   next: NextFunction
+// ) {
+//   try {
+//     const startHeadToHeadBody = req.body as unknown;
 
-    if (!isHeadToHeadReqBody(startHeadToHeadBody))
-      return res
-        .status(400)
-        .json({ message: "start game request incomplete/invalid" });
+//     if (!isHeadToHeadReqBody(startHeadToHeadBody))
+//       return res
+//         .status(400)
+//         .json({ message: "start game request incomplete/invalid" });
 
-    const { gameId, playerType } = startHeadToHeadBody;
-    console.log("startHeadToHeadBody:", startHeadToHeadBody);
-    const playerNumber =
-      playerType === "creator" ? undefined : JOIN_PLAYER_NUMBER;
+//     const { gameId, playerType } = startHeadToHeadBody;
+//     console.log("startHeadToHeadBody:", startHeadToHeadBody);
+//     const playerNumber =
+//       playerType === "creator" ? undefined : JOIN_PLAYER_NUMBER;
 
-    const notAPlayerInGame = await isUserNot_a_PlayerInGame(
-      gameId,
-      playerType,
-      req.body.userAddress,
-      playerNumber
-    );
+//     const notAPlayerInGame = await isUserNot_a_PlayerInGame(
+//       gameId,
+//       playerType,
+//       req.body.userAddress,
+//       playerNumber
+//     );
 
-    if (notAPlayerInGame)
-      return res.status(401).json({ message: "user is not specified player" });
+//     if (notAPlayerInGame)
+//       return res.status(401).json({ message: "user is not specified player" });
 
-    // one player will call this. get the game - get the player type. create game
-    // if creator, straight forward. if joiner, will also need joiner player number
+//     // one player will call this. get the game - get the player type. create game
+//     // if creator, straight forward. if joiner, will also need joiner player number
 
-    const isUnableToStartGame = !(await getCanStartBy_GameID(gameId));
+//     const isAlreadyStarted = await isHeadToHeadInserted(
+//       gameId,
+//       playerType,
+//       playerNumber
+//     );
 
-    if (isUnableToStartGame)
-      return res.status(400).json({ message: "cannot start game yet" });
+//     if (isAlreadyStarted)
+//       return res.status(400).json({ message: "game is already started" });
 
-    const isAlreadyStarted = await isHeadToHeadInserted(
-      gameId,
-      playerType,
-      playerNumber
-    );
+//     const headtoHeadId = await insertHeadToHeadAndGetInsertedId(
+//       gameId,
+//       playerType,
+//       playerNumber
+//     );
 
-    if (isAlreadyStarted)
-      return res.status(400).json({ message: "game is already started" });
+//     const gameType = await getGameTypeFromGameId(gameId);
 
-    const headtoHeadId = await insertHeadToHeadAndGetInsertedId(
-      gameId,
-      playerType,
-      playerNumber
-    );
+//     if (!isGameType(gameType)) throw "not a valid game type";
 
-    const gameType = await getGameTypeFromGameId(gameId);
+//     const runningGameId = await insertGameAndReturnId(gameType, headtoHeadId);
 
-    if (!isGameType(gameType)) throw "not a valid game type";
-
-    const runningGameId = await insertGameAndReturnId(gameType, headtoHeadId);
-
-    return res.status(201).json({
-      isHeadToHeadStarted: true,
-      runningGameId: runningGameId,
-    });
-  } catch (e) {
-    console.error("startGame:", e);
-    res.status(500).json({ message: error500Message });
-  }
-}
-
-function startCountDown(
-  _createGameIdentifier: string,
-  _joinGameIdentifiers: (string | null)[],
-  _gameId: number
-) {
-  countDownToGameStart(
-    _createGameIdentifier,
-    _joinGameIdentifiers,
-    _gameId,
-    STARTING_COUNT
-  );
-}
+//     return res.status(201).json({
+//       isHeadToHeadStarted: true,
+//       runningGameId: runningGameId,
+//     });
+//   } catch (e) {
+//     console.error("startGame:", e);
+//     res.status(500).json({ message: error500Message });
+//   }
+// }
 
 function countDownToGameStart(
   _createGameIdentifier: string,
   _joinGameIdentifiers: (string | null)[],
   _gameID: number,
-  _count: number
+  _count: number,
+  _gameType: GameType
 ) {
   if (_count === 0) {
-    startAndSignal(_createGameIdentifier, _joinGameIdentifiers, _gameID);
+    startAndSignal(_createGameIdentifier, _joinGameIdentifiers, _gameType);
     return;
   }
 
@@ -553,30 +550,47 @@ function countDownToGameStart(
         _createGameIdentifier,
         _joinGameIdentifiers,
         _gameID,
-        _count - 1
+        _count - 1,
+        _gameType
       ),
-    COUNTDOWN_DELAY_SECS * 1000
+    COUNTDOWN_DELAY_IN_MS
   );
 }
 
 async function startAndSignal(
   _createGameIdentifier: string,
   _joinGameIdentifiers: (string | null)[],
-  _gameId: number
+  _gameType: GameType
 ) {
-  const createdGameReqId = await getCreateGameRequestID_By_GameId(_gameId);
-  if (createdGameReqId === undefined)
-    throw `startHeadToHeadGame: no game created for gameId:${_gameId}`;
-  await setGameToCanStart(createdGameReqId);
+  console.log("startAndSignal");
 
-  headToHeadIo.io.to(_createGameIdentifier).emit("headToHead:canStart");
+  const headToHeadId = await createHeadToHeadGameAndReturnId(
+    _createGameIdentifier,
+    "creator",
+    _gameType
+  );
+  if (headToHeadId === null)
+    throw `creating head to head game failed for:${_createGameIdentifier}`;
 
-  _joinGameIdentifiers.forEach((joinGameIdentifier) => {
-    if (joinGameIdentifier)
-      headToHeadIo.io.to(joinGameIdentifier).emit("headToHead:canStart");
+  headToHeadIo.io
+    .to(_createGameIdentifier)
+    .emit("headToHead:game:active", headToHeadId);
+
+  _joinGameIdentifiers.forEach(async (singleJGIde) => {
+    if (singleJGIde) {
+      const headToHeadId = await createHeadToHeadGameAndReturnId(
+        singleJGIde,
+        "joiner",
+        _gameType
+      );
+      if (headToHeadId === null)
+        throw `creating head to head game failed for:${_createGameIdentifier}`;
+
+      headToHeadIo.io
+        .to(singleJGIde)
+        .emit("headToHead:game:active", headToHeadId);
+    }
   });
-
-  setTimeout(() => closeGameStart(createdGameReqId), OPEN_START_FOR_TIME);
 }
 
 async function isUserNot_a_PlayerInGame(
@@ -594,23 +608,6 @@ async function isUserNot_a_PlayerInGame(
   return !matchingWalletAddress || matchingWalletAddress !== _userAddress;
 }
 
-async function insertGameAndReturnId(
-  _gameType: GameType,
-  _headToHeadId: number
-): Promise<number> {
-  switch (_gameType) {
-    case "wordle":
-      throw "wordle not implemented yet";
-    case "minesweeper":
-      "minesweeper not implemented yet";
-    case "higherNumber":
-      return await higherNumber.insertHeadToHeadAndReturnId(_headToHeadId);
-    default:
-      throw "game type is invalid";
-  }
-}
-
 const STARTING_COUNT = 5;
-const COUNTDOWN_DELAY_SECS = 2;
-const OPEN_START_FOR_TIME = 600000;
+const COUNTDOWN_DELAY_IN_MS = 3000;
 const FIVE_SECONDS = 5000;

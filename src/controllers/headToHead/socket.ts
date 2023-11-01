@@ -58,10 +58,9 @@ export class HeadToHeadIo {
           },
         });
 
-
         if (!gameRequest) {
           console.log("disconnecting socket");
-          socket.emit("headToHead:gameCreated-invalid");
+          socket.emit("headToHead:smartContract:gameCreated-invalid");
           socket.disconnect();
           return;
         }
@@ -69,7 +68,7 @@ export class HeadToHeadIo {
         socket.join(gameIdentifier);
 
         if (gameRequest.createdGame === null) {
-          socket.emit("headToHead:gameCreated-pending");
+          socket.emit("headToHead:smartContract:gameCreated-pending");
           return;
         }
 
@@ -101,7 +100,7 @@ export class HeadToHeadIo {
             };
 
             socket.emit(
-              "headToHead:gameCreated-confirmed",
+              "headToHead:smartContract:gameCreated-confirmed",
               createdGameInDb.gameId,
               creator,
               joinerContract
@@ -140,7 +139,7 @@ export class HeadToHeadIo {
           !create_game_requests.isCreated ||
           !userJoinedGame
         ) {
-          socket.emit("headToHead:gameJoined-invalid");
+          socket.emit("headToHead:smartContract:gameJoined-invalid");
           socket.disconnect();
           return;
         }
@@ -151,7 +150,7 @@ export class HeadToHeadIo {
           userJoinedGame.isJoined === false ||
           userJoinedGame.joinedGame === null
         ) {
-          socket.emit("headToHead:gameJoined-pending");
+          socket.emit("headToHead:smartContract:gameJoined-pending");
           return;
         }
 
@@ -182,7 +181,7 @@ export class HeadToHeadIo {
             this.io
               .to(create_game_requests.createGameIdentifier)
               .emit(
-                "headToHead:gameJoined-confirmed",
+                "headToHead:smartContract:gameJoined-confirmed",
                 joinedGame.gameId,
                 creator,
                 joiner
@@ -194,7 +193,7 @@ export class HeadToHeadIo {
                 this.io
                   .to(joinGameReq.joinGameIdentifier)
                   .emit(
-                    "headToHead:gameJoined-confirmed",
+                    "headToHead:smartContract:gameJoined-confirmed",
                     joinedGame.gameId,
                     creator,
                     joiner

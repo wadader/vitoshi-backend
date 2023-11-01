@@ -8,25 +8,25 @@ export interface HeadToHead_ClientToServerEvents {
 }
 
 export interface HeadToHead_ServerToClientEvents {
-  "headToHead:gameCreated-confirmed": (
+  "headToHead:smartContract:gameCreated-confirmed": (
     gameId: number,
     creator: HeadToHeadPlayer,
     joiner: {
       nftContract: WalletAddress;
     }
   ) => void;
-  "headToHead:gameJoined-confirmed": (
+  "headToHead:smartContract:gameJoined-confirmed": (
     gameId: number,
     creator: HeadToHeadPlayer,
     joiner: HeadToHeadPlayer
   ) => void;
-  "headToHead:gameCreated-pending": () => void;
-  "headToHead:gameCreated-invalid": () => void;
-  "headToHead:gameJoined-pending": () => void;
-  "headToHead:gameJoined-invalid": () => void;
+  "headToHead:smartContract:gameCreated-pending": () => void;
+  "headToHead:smartContract:gameCreated-invalid": () => void;
+  "headToHead:smartContract:gameJoined-pending": () => void;
+  "headToHead:smartContract:gameJoined-invalid": () => void;
   "headToHead:allPlayersReady-confirmed": () => void;
   "headToHead:countdown": (_count: number) => void;
-  "headToHead:canStart": () => void;
+  "headToHead:game:active": (headToHeadId: number) => void;
 }
 
 export interface HeadToHead_SocketData {}

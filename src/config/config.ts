@@ -32,6 +32,9 @@ const envArg: EnvClassConstructorArgs = {
     API_KEY: process.env.ALCHEMY_API_KEY,
     ALCHEMY_SEPOLIA_URL: process.env.ALCHEMY_SEPOLIA_URL,
   },
+  gameLockEnv: {
+    OWNER_KEY: process.env.GAMELOCK_OWNER_KEY,
+  },
 };
 
 //? will env_Vars be created again each time I use the exported env_Vars

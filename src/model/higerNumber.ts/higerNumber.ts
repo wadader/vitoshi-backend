@@ -10,100 +10,52 @@ import {
   players,
   winners,
 } from "../../drizzle/schema/schema";
-import { WalletAddress } from "../../types/headToHead";
-import { alias } from "drizzle-orm/mysql-core";
+import {
+  GameType,
+  PlayerType,
+  Tx,
+  WalletAddress,
+} from "../../types/headToHead";
+import { MySqlTransaction, alias } from "drizzle-orm/mysql-core";
+import {
+  MySql2PreparedQueryHKT,
+  MySql2QueryResultHKT,
+} from "drizzle-orm/mysql2";
 
 class HigherNumber {
-  insertHeadToHeadAndReturnId = async (
-    _headToHeadId: number
-  ): Promise<number> => {
+  insertHeadToHeadInTx = async (
+    _headToHeadId: number,
+    _playerId: number,
+    tx: Tx
+  ) => {
     try {
-      const headToHead = await drizzleDb
-        .select()
-        .from(headToHeadRecords)
-        .where(eq(headToHeadRecords.id, _headToHeadId));
-
-      if (headToHead.length !== 1) throw "headToHeadRecord doesn't exist";
-
-      let record = headToHead[0];
-
-      const {
-        isCreator,
-        isHeadToHead,
-        createGameRequestId,
-        joinGameRequestId,
-      } = record;
-
-      if (!isHeadToHead) throw "is not a head to head game";
-
-      if (isCreator) {
-        if (createGameRequestId === null)
-          throw "isCreator but createRequest id not defined";
-
-        const sq = drizzleDb
-          .select({ walletAddress: createGameRequests.creatorWallet })
-          .from(createGameRequests)
-          .where(eq(createGameRequests.id, createGameRequestId));
-
-        const playerArrQuery = drizzleDb
-          .select({ playerId: players.playerId })
-          .from(players)
-          .where(eq(players.userAddress, sq));
-
-        const playerArr = await playerArrQuery;
-
-        if (playerArr.length !== 1) throw "player does not exist";
-
-        const playerId = playerArr[0].playerId;
-
-        await drizzleDb.insert(higherNumbers).values({
-          playerId,
-          headToHeadRecordId: _headToHeadId,
-        });
-      } else {
-        if (joinGameRequestId === null)
-          throw "isJoiner but joinRequest id not defined";
-
-        const sq = drizzleDb
-          .select({ walletAddress: joinGameRequests.joinerWallet })
-          .from(joinGameRequests)
-          .where(eq(joinGameRequests.id, joinGameRequestId));
-
-        const playerArr = await drizzleDb
-          .select({ playerId: players.playerId })
-          .from(players)
-          .where(eq(players.userAddress, sq));
-
-        if (playerArr.length !== 1) throw "player does not exist";
-
-        const playerId = playerArr[0].playerId;
-
-        await drizzleDb.insert(higherNumbers).values({
-          playerId,
-          headToHeadRecordId: _headToHeadId,
-        });
-      }
-
-      const createdHigherNumberIdArr = await drizzleDb
-        .select({ id: higherNumbers.id })
-        .from(higherNumbers)
-        .where(eq(higherNumbers.headToHeadRecordId, _headToHeadId));
-
-      if (createdHigherNumberIdArr.length !== 1)
-        "higherNumber not inserted correctly";
-
-      return createdHigherNumberIdArr[0].id;
+      await tx.insert(higherNumbers).values({
+        playerId: _playerId,
+        headToHeadRecordId: _headToHeadId,
+      });
     } catch (e) {
-      console.error("createHigherNumber_HeadToHead-error:", e);
+      console.error("HigherNumber-insertHeadToHead-error:", e);
       throw e;
     }
   };
 
-  play = async (_higherNumberID: number, _submittedNumber: number) => {
+  getHigherNumberId = async (_headToHeadId: number) => {
+    const idArr = await drizzleDb
+      .select({ id: higherNumbers.id })
+      .from(higherNumbers)
+      .where(eq(higherNumbers.headToHeadRecordId, _headToHeadId));
+
+    if (idArr.length !== 1)
+      throw getNotExactlyOneErrorStr("headToHeadId", idArr);
+
+    return idArr[0].id;
+  };
+
+  play = async (_higherNumberId: number, _submittedNumber: number) => {
     await drizzleDb
       .update(higherNumbers)
       .set({ submittedNumber: _submittedNumber })
-      .where(eq(higherNumbers.id, _higherNumberID));
+      .where(eq(higherNumbers.id, _higherNumberId));
   };
 
   hasAlreadyPlayed = async (_higherNumberID: number) => {
@@ -121,8 +73,8 @@ class HigherNumber {
   getSubmittedNumbersForSameGame = async (_higherNumberID: number) => {
     const gameIdArr = await drizzleDb
       .select({
-        joinGameId: joinedGames.gameId,
-        createdGameId: createdGames.gameId,
+        join_GameId: joinedGames.gameId,
+        create_GameId: createdGames.gameId,
       })
       .from(higherNumbers)
       .innerJoin(
@@ -148,7 +100,7 @@ class HigherNumber {
 
     if (gameIdArr.length !== 1) return;
 
-    const gameId = gameIdArr[0].createdGameId ?? gameIdArr[0].joinGameId;
+    const gameId = gameIdArr[0].create_GameId ?? gameIdArr[0].join_GameId;
 
     if (gameId === null) return;
 
@@ -157,6 +109,8 @@ class HigherNumber {
         submittedNumber: higherNumbers.submittedNumber,
         headToHeadId: headToHeadRecords.id,
         numberOfPlayers: createGameRequests.numberOfPlayers,
+        isCreator: headToHeadRecords.isCreator,
+        isJoiner: headToHeadRecords.isJoiner,
       })
       .from(higherNumbers)
       .innerJoin(
@@ -198,18 +152,19 @@ class HigherNumber {
     return {
       submittedNumbersArr,
       haveAllPlayersPlayed,
+      gameId,
     };
   };
 
   isMatchingPlayer = async (
-    _higherNumberId: number,
+    _headToHeadRecordId: number,
     _walletAddress: string
   ) => {
     const playerArr = await drizzleDb
       .select({ playerWallet: players.userAddress })
       .from(higherNumbers)
       .innerJoin(players, eq(players.playerId, higherNumbers.playerId))
-      .where(eq(higherNumbers.id, _higherNumberId));
+      .where(eq(higherNumbers.headToHeadRecordId, _headToHeadRecordId));
 
     if (playerArr.length !== 1)
       throw getNotExactlyOneErrorStr("player", playerArr);
@@ -217,8 +172,39 @@ class HigherNumber {
     return playerArr[0].playerWallet === _walletAddress;
   };
 
-  declareWinner = async (_submittedNumbers: SubmittedNumbersArr) => {
-    const winnerHeadToHeadId = this.calculateWinner(_submittedNumbers);
+  declareWinner = async (_submittedNumbers: SubmittedNumbersArr):Promise<SubmittedNumbersArr[number]> => {
+    const winningIndex = this.calculateWinningIndex(_submittedNumbers);
+
+    const winnerHeadToHeadId = _submittedNumbers[winningIndex].headToHeadId;
+
+    const testQPart1 = drizzleDb
+      .select({
+        createGameReqId: headToHeadRecords.createGameRequestId,
+        joinGameCreateGameReqId: joinGameRequests.createGameRequestId,
+      })
+      .from(headToHeadRecords)
+      .leftJoin(
+        createGameRequests,
+        eq(createGameRequests.id, headToHeadRecords.createGameRequestId)
+      )
+      .leftJoin(
+        joinGameRequests,
+        eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
+      )
+      .where(eq(headToHeadRecords.id, winnerHeadToHeadId));
+
+    const qp2 = drizzleDb
+      .update(createGameRequests)
+      .set({ isGameCompleted: true })
+      .where(
+        or(
+          eq(createGameRequests.id, testQPart1),
+          eq(createGameRequests.id, testQPart1)
+        )
+      );
+
+    console.log("qp2.toSQL:", qp2.toSQL());
+    console.log("qp2.getSQL:", qp2.getSQL());
 
     const createdGameRequestIdArr = await drizzleDb
       .select({
@@ -242,28 +228,33 @@ class HigherNumber {
 
     if (createdGameReqId == null) throw "invalid winner";
 
-    await drizzleDb.update(createGameRequests).set({ isGameCompleted: true });
+    await drizzleDb
+      .update(createGameRequests)
+      .set({ isGameCompleted: true })
+      .where(eq(createGameRequests.id, createdGameReqId));
+
     await drizzleDb.insert(winners).values({ winningGame: winnerHeadToHeadId });
 
-    return winnerHeadToHeadId;
+    return _submittedNumbers[winningIndex];
   };
 
-  private calculateWinner(_submittedNumbers: SubmittedNumbersArr): number {
-    let IdOfHighest: number | undefined = undefined;
+  private calculateWinningIndex(_submittedNumbers: SubmittedNumbersArr): number {
+    let winnerIndex:number|undefined;
     let highestValue = -Infinity;
 
-    _submittedNumbers.forEach((item, index) => {
+    _submittedNumbers.forEach((item,index) => {
       if (item.submittedNumber === null)
         throw `not all players have played-headToHeadId:${item.headToHeadId}`;
+      
       if (item.submittedNumber > highestValue) {
         highestValue = item.submittedNumber;
-        IdOfHighest = item.headToHeadId;
+        winnerIndex = index;
       }
     });
 
-    if (IdOfHighest === undefined) throw "winner not found";
+    if (winnerIndex === undefined) throw "winner not found";
 
-    return IdOfHighest;
+    return winnerIndex;
   }
 }
 const higherNumber = new HigherNumber();
@@ -277,4 +268,6 @@ function getNotExactlyOneErrorStr(_entity: string, _arr: unknown[]) {
 type SubmittedNumbersArr = {
   submittedNumber: number | null;
   headToHeadId: number;
+  isCreator: boolean;
+  isJoiner: boolean;
 }[];
