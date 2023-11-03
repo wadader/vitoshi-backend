@@ -501,30 +501,7 @@ async function getGameTypeFromGameId(_gameId: number): Promise<GameType> {
   return gameType;
 }
 
-async function getGameTypeFromHeadToHeadId(
-  _headToHeadId: number
-): Promise<string> {
-  const gameTypeArr = await drizzleDb
-    .select({ gameTypeName: gameTypes.name })
-    .from(headToHeadRecords)
-    .leftJoin(
-      createGameRequests,
-      eq(createGameRequests.id, headToHeadRecords.createGameRequestId)
-    )
-    .leftJoin(
-      joinGameRequests,
-      eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
-    )
-    .leftJoin(gameTypes, eq(gameTypes.id, createGameRequests.gameTypeId))
-    .where(eq(headToHeadRecords.id, _headToHeadId));
 
-  if (gameTypeArr.length !== 1) throw "game type isn't defined for this gameId";
-
-  const gameType = gameTypeArr[0].gameTypeName;
-  if (!gameType) throw "invalid headToHead ID form getting gameType";
-
-  return gameType;
-}
 
 // this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
 // async function insertGameAndReturnHeadToHeadId(
@@ -607,7 +584,6 @@ export {
   getJoinGameReqBy_JoinGameIdentifer,
   getJoinGameIdentifierFromJoinHash,
   getGameTypeFromGameId,
-  getGameTypeFromHeadToHeadId,
   insertGameInTx,
 };
 

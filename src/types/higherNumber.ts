@@ -1,30 +1,18 @@
-import { WalletAddress, isWalletAddress } from "./headToHead";
-
-interface AuthenticatedRequest {
-  userAddress: WalletAddress;
-}
-
-interface HigherNumberPlayRequest extends AuthenticatedRequest {
-  headToHeadRecordId: number;
+interface HigherNumberScoreObject {
   submittedNumber: number;
 }
 
-function isHigherNumberPlayRequest(
+function isHigherNumberScoreObject(
   _obj: unknown
-): _obj is HigherNumberPlayRequest {
+): _obj is HigherNumberScoreObject {
   return (
     typeof _obj === "object" &&
     _obj !== null &&
-    "headToHeadRecordId" in _obj &&
-    typeof _obj.headToHeadRecordId === "number" &&
     "submittedNumber" in _obj &&
-    typeof _obj.submittedNumber === "number" &&
-    "userAddress" in _obj &&
-    typeof _obj.userAddress === "string" &&
-    isWalletAddress(_obj.userAddress)
+    typeof _obj.submittedNumber === "number"
   );
 }
 
-export type { HigherNumberPlayRequest };
+export type { HigherNumberScoreObject };
 
-export { isHigherNumberPlayRequest };
+export { isHigherNumberScoreObject };

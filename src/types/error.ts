@@ -78,6 +78,10 @@ function isHandledError(errName: string): boolean {
   return handledErrorNames.includes(errName);
 }
 
+function returnErrorObject(_code:number,_message:string){
+  return ({code:_code,message:_message})
+}
+
 export {
   isHandledError,
   getErr_Duplicate,
@@ -92,5 +96,7 @@ export {
   ERR_NAME_INVALID_FILE,
   ERR_NO_PROFILE,
   
-  profileNotFoundSqlMessage
+  profileNotFoundSqlMessage,
+
+  returnErrorObject
 };

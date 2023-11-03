@@ -70,7 +70,9 @@ class HigherNumber {
     return submittedNumberArr[0].submittedNumber !== null;
   };
 
-  getSubmittedNumbersForSameGame = async (_higherNumberID: number) => {
+  getAllGamesInHeadToHead = async (_higherNumberID: number) => {
+    // TODO you might be able to replace the separate database calls with one query; if the subquery I tried at the oither place worked. Can implement here.
+
     const gameIdArr = await drizzleDb
       .select({
         join_GameId: joinedGames.gameId,
@@ -96,7 +98,7 @@ class HigherNumber {
       .leftJoin(joinedGames, eq(joinedGames.id, joinGameRequests.joinedGame))
       .where(eq(higherNumbers.id, _higherNumberID));
 
-    console.log("gameIdArr", gameIdArr);
+    // console.log("gameIdArr", gameIdArr);
 
     if (gameIdArr.length !== 1) return;
 
@@ -104,9 +106,9 @@ class HigherNumber {
 
     if (gameId === null) return;
 
-    const submittedNumbersArr = await drizzleDb
+    const matchingGames = await drizzleDb
       .select({
-        submittedNumber: higherNumbers.submittedNumber,
+        score: higherNumbers.submittedNumber,
         headToHeadId: headToHeadRecords.id,
         numberOfPlayers: createGameRequests.numberOfPlayers,
         isCreator: headToHeadRecords.isCreator,
@@ -134,37 +136,33 @@ class HigherNumber {
         or(eq(createdGames.gameId, gameId), eq(joinedGames.gameId, gameId))
       );
 
-    console.log("submittedNumbersArr:", submittedNumbersArr);
+    // const numberOfPlayersObj = submittedNumbersArr.find(
+    //   (item) => item.numberOfPlayers !== null
+    // );
 
-    const numberOfPlayersObj = submittedNumbersArr.find(
-      (item) => item.numberOfPlayers !== null
-    );
+    // const numberOfPlayers = numberOfPlayersObj?.numberOfPlayers;
 
-    const numberOfPlayers = numberOfPlayersObj?.numberOfPlayers;
+    // if (numberOfPlayers === null || numberOfPlayers === undefined)
+    //   throw "invalid game";
 
-    if (numberOfPlayers === null || numberOfPlayers === undefined)
-      throw "invalid game";
+    // const haveAllPlayersPlayed =
+    //   numberOfPlayers === submittedNumbersArr.length &&
+    //   submittedNumbersArr.every((record) => record.score !== null);
 
-    const haveAllPlayersPlayed =
-      numberOfPlayers === submittedNumbersArr.length &&
-      submittedNumbersArr.every((record) => record.submittedNumber !== null);
-
-    return {
-      submittedNumbersArr,
-      haveAllPlayersPlayed,
-      gameId,
-    };
+    return matchingGames;
+    // haveAllPlayersPlayed,
+    // gameId,
   };
 
   isMatchingPlayer = async (
-    _headToHeadRecordId: number,
+    _higherNumberId: number,
     _walletAddress: string
   ) => {
     const playerArr = await drizzleDb
       .select({ playerWallet: players.userAddress })
       .from(higherNumbers)
       .innerJoin(players, eq(players.playerId, higherNumbers.playerId))
-      .where(eq(higherNumbers.headToHeadRecordId, _headToHeadRecordId));
+      .where(eq(higherNumbers.id, _higherNumberId));
 
     if (playerArr.length !== 1)
       throw getNotExactlyOneErrorStr("player", playerArr);
@@ -172,7 +170,9 @@ class HigherNumber {
     return playerArr[0].playerWallet === _walletAddress;
   };
 
-  declareWinner = async (_submittedNumbers: SubmittedNumbersArr):Promise<SubmittedNumbersArr[number]> => {
+  declareWinner = async (
+    _submittedNumbers: SubmittedNumbersArr
+  ): Promise<SubmittedNumbersArr[number]> => {
     const winningIndex = this.calculateWinningIndex(_submittedNumbers);
 
     const winnerHeadToHeadId = _submittedNumbers[winningIndex].headToHeadId;
@@ -191,20 +191,20 @@ class HigherNumber {
         joinGameRequests,
         eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
       )
-      .where(eq(headToHeadRecords.id, winnerHeadToHeadId));
+      .where(eq(headToHeadRecords.id, winnerHeadToHeadId))
+      .as("sq");
 
     const qp2 = drizzleDb
       .update(createGameRequests)
       .set({ isGameCompleted: true })
       .where(
         or(
-          eq(createGameRequests.id, testQPart1),
-          eq(createGameRequests.id, testQPart1)
+          eq(createGameRequests.id, testQPart1.createGameReqId),
+          eq(createGameRequests.id, testQPart1.joinGameCreateGameReqId)
         )
       );
 
     console.log("qp2.toSQL:", qp2.toSQL());
-    console.log("qp2.getSQL:", qp2.getSQL());
 
     const createdGameRequestIdArr = await drizzleDb
       .select({
@@ -238,14 +238,16 @@ class HigherNumber {
     return _submittedNumbers[winningIndex];
   };
 
-  private calculateWinningIndex(_submittedNumbers: SubmittedNumbersArr): number {
-    let winnerIndex:number|undefined;
+  private calculateWinningIndex(
+    _submittedNumbers: SubmittedNumbersArr
+  ): number {
+    let winnerIndex: number | undefined;
     let highestValue = -Infinity;
 
-    _submittedNumbers.forEach((item,index) => {
+    _submittedNumbers.forEach((item, index) => {
       if (item.submittedNumber === null)
         throw `not all players have played-headToHeadId:${item.headToHeadId}`;
-      
+
       if (item.submittedNumber > highestValue) {
         highestValue = item.submittedNumber;
         winnerIndex = index;
@@ -261,7 +263,7 @@ const higherNumber = new HigherNumber();
 
 export { higherNumber };
 
-function getNotExactlyOneErrorStr(_entity: string, _arr: unknown[]) {
+export function getNotExactlyOneErrorStr(_entity: string, _arr: unknown[]) {
   return `${_entity} does not exist for id or duplicated-Number Of Items:${_arr.length}`;
 }
 

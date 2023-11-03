@@ -5,6 +5,7 @@ import {
   MySql2QueryResultHKT,
 } from "drizzle-orm/mysql2";
 import { ExtractTablesWithRelations } from "drizzle-orm";
+import { HigherNumberScoreObject } from "./higherNumber";
 
 type Hash = `0x${string & { length: 64 }}`;
 type WalletAddress = `0x${string & { length: 40 }}`;
@@ -138,6 +139,36 @@ enum WinningPlayer {
   Joiner = 2,
 }
 
+/// head to head play request types
+
+interface AuthenticatedRequest {
+  userAddress: WalletAddress;
+}
+
+interface HeadToHeadPlayRequest extends AuthenticatedRequest {
+  headToHeadRecordId: number;
+  scoreObject: unknown;
+}
+
+type ScoreObject = HigherNumberScoreObject;
+
+function isHeadToHeadPlayRequest(_obj: unknown): _obj is HeadToHeadPlayRequest {
+  return (
+    typeof _obj === "object" &&
+    _obj !== null &&
+    "headToHeadRecordId" in _obj &&
+    typeof _obj.headToHeadRecordId === "number" &&
+    "scoreObject" in _obj
+  );
+}
+
+type MatchingGamesArr = {
+  isCreator: boolean;
+  isJoiner: boolean;
+  score: number | null;
+  headToHeadId: number;
+}[];
+
 export type {
   Hash,
   WalletAddress,
@@ -151,7 +182,9 @@ export type {
   CreateGameRequest,
   JoinGameRequest,
   Tx,
-  WinningPlayer,
+  ScoreObject,
+  HeadToHeadPlayRequest,
+  MatchingGamesArr,
 };
 
 export {
@@ -162,4 +195,6 @@ export {
   isHeadToHeadReqBody,
   GAME_TYPES_ARR,
   isGameType,
+  isHeadToHeadPlayRequest,
+  WinningPlayer
 };

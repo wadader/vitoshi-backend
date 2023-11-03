@@ -2,9 +2,9 @@ import express from "express";
 import { verifyUser } from "../middleware/authentication/verifyUser";
 import {
   createGameRequest,
+  genericPlay,
   joinGameRequest,
   markPlayerAsReady,
-  // startHeadToHead,
 } from "../controllers/headToHead/headToHead";
 
 const headToHeadRouter = express.Router();
@@ -12,5 +12,6 @@ const headToHeadRouter = express.Router();
 headToHeadRouter.post("/headToHead", verifyUser, createGameRequest);
 headToHeadRouter.patch("/headToHead/join", verifyUser, joinGameRequest);
 headToHeadRouter.patch("/headToHead/ready", verifyUser, markPlayerAsReady);
+headToHeadRouter.patch("/headToHead/game", verifyUser, genericPlay);
 
 export { headToHeadRouter };

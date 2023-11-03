@@ -2,11 +2,14 @@ import { and, eq } from "drizzle-orm";
 import { drizzleDb } from "../../database/database";
 import {
   createGameRequests,
+  createdGames,
+  gameTypes,
   headToHeadRecords,
   higherNumbers,
   joinGameRequests,
   joinedGames,
   players,
+  wordles,
 } from "../../drizzle/schema/schema";
 import { GameType, PlayerType, Tx } from "../../types/headToHead";
 import {
@@ -14,68 +17,69 @@ import {
   getCreateGameRequest_ID_By_Identifier,
   insertGameInTx,
 } from "./gameRequest";
+import { getNotExactlyOneErrorStr } from "../higerNumber.ts/higerNumber";
+import { alias } from "drizzle-orm/mysql-core";
 
+// async function insertHeadToHeadAndGetInsertedId(
+//   _gameIdentifier: string,
+//   _playerType: PlayerType
+// ): Promise<number> {
+//   try {
+//     if (_playerType === "creator") {
+//       const createGameRequest_ID = await getCreateGameRequest_ID_By_Identifier(
+//         _gameIdentifier
+//       );
+//       if (createGameRequest_ID === null)
+//         throw "game request does not exist yet";
 
-async function insertHeadToHeadAndGetInsertedId(
-  _gameIdentifier: string,
-  _playerType: PlayerType
-): Promise<number> {
-  try {
-    if (_playerType === "creator") {
-      const createGameRequest_ID = await getCreateGameRequest_ID_By_Identifier(
-        _gameIdentifier
-      );
-      if (createGameRequest_ID === null)
-        throw "game request does not exist yet";
+//       await drizzleDb.insert(headToHeadRecords).values({
+//         isHeadToHead: true,
+//         isCreator: true,
+//         isJoiner: false,
+//         createGameRequestId: createGameRequest_ID,
+//       });
 
-      await drizzleDb.insert(headToHeadRecords).values({
-        isHeadToHead: true,
-        isCreator: true,
-        isJoiner: false,
-        createGameRequestId: createGameRequest_ID,
-      });
+//       const insertedArr = await drizzleDb
+//         .select({ insertedId: headToHeadRecords.id })
+//         .from(headToHeadRecords)
+//         .where(eq(headToHeadRecords.createGameRequestId, createGameRequest_ID));
 
-      const insertedArr = await drizzleDb
-        .select({ insertedId: headToHeadRecords.id })
-        .from(headToHeadRecords)
-        .where(eq(headToHeadRecords.createGameRequestId, createGameRequest_ID));
+//       if (insertedArr.length !== 1) {
+//         console.error(insertedArr);
+//         throw `creator not inserted correctly`;
+//       }
+//       return insertedArr[0].insertedId;
+//     } else {
+//       const joinedGameRequestIDArr = await drizzleDb
+//         .select({ joinGameRequest_Id: joinGameRequests.id })
+//         .from(joinGameRequests)
+//         .where(eq(joinGameRequests.joinGameIdentifier, _gameIdentifier));
 
-      if (insertedArr.length !== 1) {
-        console.error(insertedArr);
-        throw `creator not inserted correctly`;
-      }
-      return insertedArr[0].insertedId;
-    } else {
-      const joinedGameRequestIDArr = await drizzleDb
-        .select({ joinGameRequest_Id: joinGameRequests.id })
-        .from(joinGameRequests)
-        .where(eq(joinGameRequests.joinGameIdentifier, _gameIdentifier));
+//       if (joinedGameRequestIDArr.length !== 1)
+//         throw "join game request does not exist yet";
 
-      if (joinedGameRequestIDArr.length !== 1)
-        throw "join game request does not exist yet";
+//       const joinGameRequestId = joinedGameRequestIDArr[0].joinGameRequest_Id;
 
-      const joinGameRequestId = joinedGameRequestIDArr[0].joinGameRequest_Id;
+//       await drizzleDb.insert(headToHeadRecords).values({
+//         isHeadToHead: true,
+//         isCreator: false,
+//         isJoiner: true,
+//         joinGameRequestId: joinGameRequestId,
+//       });
 
-      await drizzleDb.insert(headToHeadRecords).values({
-        isHeadToHead: true,
-        isCreator: false,
-        isJoiner: true,
-        joinGameRequestId: joinGameRequestId,
-      });
+//       const insertedArr = await drizzleDb
+//         .select({ insertedId: headToHeadRecords.id })
+//         .from(headToHeadRecords)
+//         .where(eq(headToHeadRecords.joinGameRequestId, joinGameRequestId));
 
-      const insertedArr = await drizzleDb
-        .select({ insertedId: headToHeadRecords.id })
-        .from(headToHeadRecords)
-        .where(eq(headToHeadRecords.joinGameRequestId, joinGameRequestId));
-
-      if (insertedArr.length !== 1) throw "not inserted correctly";
-      return insertedArr[0].insertedId;
-    }
-  } catch (e) {
-    console.error("insertHeadToHeadAndGetInsertedId-error:", e);
-    throw e;
-  }
-}
+//       if (insertedArr.length !== 1) throw "not inserted correctly";
+//       return insertedArr[0].insertedId;
+//     }
+//   } catch (e) {
+//     console.error("insertHeadToHeadAndGetInsertedId-error:", e);
+//     throw e;
+//   }
+// }
 
 export async function isHeadToHeadInserted(
   _gameID: number,
@@ -159,6 +163,72 @@ export async function createHeadToHeadGameAndReturnId(
 
     return headToHeadId;
   });
+}
+
+export async function fetchHeadToHeadDetails(
+  _headToHeadId: number
+): Promise<{ gameType: string; numberOfPlayers: number; scGameID: number }> {
+  const cgrFromJgr = alias(createGameRequests, "cgrFromJgr");
+  const createdGamesFromJgr = alias(createdGames, "createdGamesFromJgr");
+  const gtFromJgr = alias(gameTypes, "gtFromJgr");
+
+  const headToHeadDetailsQuery = drizzleDb
+    .select({
+      gameTypeNameForCreator: gameTypes.name,
+      gameTypeNameForJoiner: gtFromJgr.name,
+      numberOfPlayersForCreator: createGameRequests.numberOfPlayers,
+      numberOfPlayerForJoiner: cgrFromJgr.numberOfPlayers,
+      scGameIDFromCreator: createdGames.gameId,
+      scGameIDFromJoiner: createdGamesFromJgr.gameId,
+    })
+    .from(headToHeadRecords)
+    .leftJoin(
+      createGameRequests,
+      eq(createGameRequests.id, headToHeadRecords.createGameRequestId)
+    )
+    .leftJoin(createdGames, eq(createdGames.id, createGameRequests.createdGame))
+    .leftJoin(gameTypes, eq(gameTypes.id, createGameRequests.gameTypeId))
+    .leftJoin(
+      joinGameRequests,
+      eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
+    )
+    .leftJoin(
+      cgrFromJgr,
+      eq(cgrFromJgr.id, joinGameRequests.createGameRequestId)
+    )
+    .leftJoin(
+      createdGamesFromJgr,
+      eq(createdGamesFromJgr.id, cgrFromJgr.createdGame)
+    )
+    .leftJoin(gtFromJgr, eq(gtFromJgr.id, cgrFromJgr.gameTypeId))
+    .where(eq(headToHeadRecords.id, _headToHeadId));
+
+  const headToHeadDetails = await headToHeadDetailsQuery;
+
+  if (headToHeadDetails.length !== 1)
+    throw "game type isn't defined for this gameId";
+
+  const {
+    gameTypeNameForCreator,
+    gameTypeNameForJoiner,
+    numberOfPlayersForCreator,
+    numberOfPlayerForJoiner,
+    scGameIDFromCreator,
+    scGameIDFromJoiner,
+  } = headToHeadDetails[0];
+
+  const gameTypeName = gameTypeNameForCreator ?? gameTypeNameForJoiner;
+  const numberOfPlayers = numberOfPlayersForCreator ?? numberOfPlayerForJoiner;
+  const scGameID = scGameIDFromCreator ?? scGameIDFromJoiner;
+
+  if (!gameTypeName || numberOfPlayers === null || scGameID == null)
+    throw `fetchHeadToHeadDetails-error:invalid headToHead ID:${_headToHeadId}`;
+
+  return {
+    gameType: gameTypeName,
+    numberOfPlayers,
+    scGameID,
+  };
 }
 
 async function createHeadToHeadInTx(
@@ -285,6 +355,40 @@ async function createHeadToHeadRecord(
     .where(eq(conditionColumn, requestId));
 
   return headToHeadIdObj;
+}
+
+//! this DOES NOT get the gameID, which corresponods to the gameID on the contract
+// * This gets the primary key from the matching table of that game.
+// * For example: wordle id that has the that headToHeadRecordID
+// TODO remove export
+export async function getGamePKFromDB(
+  _headToHeadId: number,
+  _gameType: GameType
+): Promise<number> {
+  let game: typeof higherNumbers | typeof wordles;
+  let pkColumn: typeof higherNumbers.id | typeof wordles.wordleId;
+  let headToHeadColumn: typeof higherNumbers.headToHeadRecordId;
+
+  switch (_gameType) {
+    // case "wordle": game = wordles
+    case "higherNumber":
+      game = higherNumbers;
+      pkColumn = higherNumbers.id;
+      headToHeadColumn = higherNumbers.headToHeadRecordId;
+      break;
+    // case "minesweeper": gamem
+    default:
+      throw `getGamePKFromDB:${_gameType} not implemented yet`;
+  }
+
+  const pkArr = await drizzleDb
+    .select({ id: pkColumn })
+    .from(game)
+    .where(eq(headToHeadColumn, _headToHeadId));
+
+  if (pkArr.length !== 1) throw getNotExactlyOneErrorStr("GamePK", pkArr);
+
+  return pkArr[0].id;
 }
 
 type GameRequestTable = typeof createGameRequests | typeof joinGameRequests;

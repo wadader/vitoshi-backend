@@ -11,7 +11,7 @@ import { wordleRouter } from "./routes/wordle_routes";
 import { profileRouter } from "./routes/profile_route";
 import { headToHeadRouter } from "./routes/headToHead_route";
 import { HeadToHeadIo } from "./controllers/headToHead/socket";
-import { higherNumberRouter } from "./routes/higherNumber_route";
+
 
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
@@ -45,7 +45,6 @@ app.use(authMiddleware);
 
 app.use("/api/v1/wordle", wordleRouter);
 app.use("/api/v1/headToHead", headToHeadRouter);
-app.use("/api/v1/higherNumber", higherNumberRouter);
 app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/profile", profileRouter);
 

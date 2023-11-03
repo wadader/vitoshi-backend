@@ -7,10 +7,15 @@ import {
   CreateGameRequestResponse,
   GameType,
   JoinGameRequestResponse,
+  MatchingGamesArr,
   PlayerType,
+  ScoreObject,
+  WalletAddress,
   WinningPlayer,
   isCreateGameRequestBody,
+  isGameType,
   isHash,
+  isHeadToHeadPlayRequest,
   isHeadToHeadReqBody,
   isJoinGameRequestBody,
   isWalletAddress,
@@ -46,13 +51,26 @@ import {
   readyPlayer,
 } from "../../model/headToHead/gameRequest";
 import {
+  createGameRequests,
   createdGames,
+  headToHeadRecords,
   joinGameRequests,
   joinedGames,
+  winners,
 } from "../../drizzle/schema/schema";
 
-import { eq } from "drizzle-orm";
-import { createHeadToHeadGameAndReturnId } from "../../model/headToHead/headToHead";
+import { eq, inArray, or } from "drizzle-orm";
+import {
+  createHeadToHeadGameAndReturnId,
+  fetchHeadToHeadDetails,
+  getGamePKFromDB,
+} from "../../model/headToHead/headToHead";
+import { isHigherNumberScoreObject } from "../../types/higherNumber";
+import {
+  playHigherNumber,
+  validateHigherNumber,
+} from "../games/higherNumber/higherNumber";
+import { higherNumber } from "../../model/higerNumber.ts/higerNumber";
 
 class GameLock {
   constructor() {
@@ -459,68 +477,6 @@ export async function markPlayerAsReady(
   }
 }
 
-// async function startHeadToHead(
-//   req: Request,
-//   res: Response,
-//   next: NextFunction
-// ) {
-//   try {
-//     const startHeadToHeadBody = req.body as unknown;
-
-//     if (!isHeadToHeadReqBody(startHeadToHeadBody))
-//       return res
-//         .status(400)
-//         .json({ message: "start game request incomplete/invalid" });
-
-//     const { gameId, playerType } = startHeadToHeadBody;
-//     console.log("startHeadToHeadBody:", startHeadToHeadBody);
-//     const playerNumber =
-//       playerType === "creator" ? undefined : JOIN_PLAYER_NUMBER;
-
-//     const notAPlayerInGame = await isUserNot_a_PlayerInGame(
-//       gameId,
-//       playerType,
-//       req.body.userAddress,
-//       playerNumber
-//     );
-
-//     if (notAPlayerInGame)
-//       return res.status(401).json({ message: "user is not specified player" });
-
-//     // one player will call this. get the game - get the player type. create game
-//     // if creator, straight forward. if joiner, will also need joiner player number
-
-//     const isAlreadyStarted = await isHeadToHeadInserted(
-//       gameId,
-//       playerType,
-//       playerNumber
-//     );
-
-//     if (isAlreadyStarted)
-//       return res.status(400).json({ message: "game is already started" });
-
-//     const headtoHeadId = await insertHeadToHeadAndGetInsertedId(
-//       gameId,
-//       playerType,
-//       playerNumber
-//     );
-
-//     const gameType = await getGameTypeFromGameId(gameId);
-
-//     if (!isGameType(gameType)) throw "not a valid game type";
-
-//     const runningGameId = await insertGameAndReturnId(gameType, headtoHeadId);
-
-//     return res.status(201).json({
-//       isHeadToHeadStarted: true,
-//       runningGameId: runningGameId,
-//     });
-//   } catch (e) {
-//     console.error("startGame:", e);
-//     res.status(500).json({ message: error500Message });
-//   }
-// }
-
 function countDownToGameStart(
   _createGameIdentifier: string,
   _joinGameIdentifiers: (string | null)[],
@@ -608,6 +564,303 @@ async function isUserNot_a_PlayerInGame(
   return !matchingWalletAddress || matchingWalletAddress !== _userAddress;
 }
 
+export async function genericPlay(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const validationResults = await validateHeadToHeadAndGetDetails(
+      req.body,
+      res
+    );
+    if (!validationResults.isValid) return;
+
+    const { headToHeadRecordId, gameType, userAddress } =
+      validationResults.details;
+
+    const gamePk = await getGamePKFromDB(headToHeadRecordId, gameType);
+
+    const isMatchingGameValidated = await validateMatchingGame(
+      gameType,
+      gamePk,
+      userAddress,
+      res
+    );
+
+    if (!isMatchingGameValidated) return;
+
+    await playMatchingGame(validationResults.details, gamePk, res);
+
+    checkAndDeclareIfWinner(gamePk, validationResults.details, res);
+  } catch (e) {
+    console.error("genericPlay- error:", e);
+    res.status(500).json({ status: false, message: "Could Not Continue" });
+  }
+}
+
+function validateAndReturnScoreObject(_gameType: GameType, _scoreObj: unknown) {
+  switch (_gameType) {
+    case "higherNumber":
+      if (isHigherNumberScoreObject(_scoreObj)) return _scoreObj;
+      return null;
+    // case "wordle":
+    //   return _scoreObj as number;
+    //   break;
+    default:
+      throw `doesScoreObjectMatchGameType:${_gameType} not yet supported`;
+  }
+}
+
+async function playMatchingGame(
+  _gameDetails: HeadToHeadDetails,
+  _gameRecordId: number,
+  _res: Response
+) {
+  const { gameType, scoreObject, userAddress } = _gameDetails;
+
+  switch (gameType) {
+    case "higherNumber":
+      await playHigherNumber(_gameRecordId, scoreObject, userAddress, _res);
+      break;
+    case "wordle":
+    case "minesweeper":
+
+    default:
+  }
+}
+
+async function getMatchingGamesForGameRecord(
+  _gameRecordId: number,
+  _gameType: GameType
+): Promise<MatchingGamesArr> {
+  switch (_gameType) {
+    case "higherNumber":
+      let matchingGames = await higherNumber.getAllGamesInHeadToHead(
+        _gameRecordId
+      );
+      if (!matchingGames)
+        throw `getMatchingGamesForScGameId-error: no matching games for _gameRecordId:${_gameRecordId},gaemType:${_gameType}`;
+      return matchingGames;
+      break;
+    case "wordle":
+    case "minesweeper":
+    default:
+      throw `getMatchingGamesForScGameId:${_gameType} not implemented`;
+  }
+}
+
+async function completeGameAndGetWinner(
+  _matchingGames: MatchingGamesArr,
+  _gameType: GameType
+): Promise<MatchingGamesArr[number]> {
+  let winningOrder: WinningOrder;
+
+  switch (_gameType) {
+    case "higherNumber":
+      {
+        winningOrder = "highestScoreWins";
+      }
+      break;
+
+    case "wordle":
+    case "minesweeper":
+    default:
+      throw `${_gameType} not implemented yet`;
+  }
+
+  const winningIndex = calculateWinningIndex(_matchingGames, winningOrder);
+
+  const winnerHeadToHeadId = _matchingGames[winningIndex].headToHeadId;
+
+  const createdGameRequestIdArr = await drizzleDb
+    .select({
+      createGameReqId: headToHeadRecords.createGameRequestId,
+      joinGameCreateGameReqId: joinGameRequests.createGameRequestId,
+    })
+    .from(headToHeadRecords)
+    .leftJoin(
+      createGameRequests,
+      eq(createGameRequests.id, headToHeadRecords.createGameRequestId)
+    )
+    .leftJoin(
+      joinGameRequests,
+      eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
+    )
+    .where(eq(headToHeadRecords.id, winnerHeadToHeadId));
+
+  const createdGameReqId =
+    createdGameRequestIdArr[0].createGameReqId ??
+    createdGameRequestIdArr[0].joinGameCreateGameReqId;
+
+  if (createdGameReqId == null) throw "invalid winner";
+
+  await drizzleDb
+    .update(createGameRequests)
+    .set({ isGameCompleted: true })
+    .where(eq(createGameRequests.id, createdGameReqId));
+
+  await drizzleDb.insert(winners).values({ winningGame: winnerHeadToHeadId });
+
+  return _matchingGames[winningIndex];
+}
+
+function calculateWinningIndex(
+  _matchingGames: MatchingGamesArr,
+  _winningOrder: WinningOrder
+): number {
+  let winnerIndex: number | undefined;
+
+  // Define a comparator based on the winning order
+  const isBetterScore =
+    _winningOrder === "highestScoreWins"
+      ? (current: number, extreme: number) => current > extreme
+      : (current: number, extreme: number) => current < extreme;
+
+  // Initialize based on winning order
+  let extremeValue =
+    _winningOrder === "highestScoreWins" ? -Infinity : Infinity;
+
+  _matchingGames.forEach((item, index) => {
+    if (item.score === null)
+      throw `not all players have played-headToHeadId:${item.headToHeadId}`;
+
+    // Use the comparator inside the loop
+    if (isBetterScore(item.score, extremeValue)) {
+      extremeValue = item.score;
+      winnerIndex = index;
+    }
+  });
+
+  if (winnerIndex === undefined) throw "winner not found";
+
+  return winnerIndex;
+}
+
+type WinningOrder = "highestScoreWins" | "fewestTurnsWins";
+
 const STARTING_COUNT = 5;
 const COUNTDOWN_DELAY_IN_MS = 3000;
 const FIVE_SECONDS = 5000;
+
+// Error handler
+function sendErrorResponse(
+  res: Response,
+  message: string,
+  status: number = 500
+) {
+  console.error(message);
+  res.status(status).json({ status: false, message });
+}
+
+async function validateHeadToHeadAndGetDetails(
+  body: unknown,
+  res: Response
+): Promise<ValidationResults> {
+  if (!isHeadToHeadPlayRequest(body)) {
+    sendErrorResponse(
+      res,
+      "head to head play request incorrectly formatted",
+      400
+    );
+    return { isValid: false };
+  }
+
+  const { headToHeadRecordId, userAddress } = body;
+
+  const { gameType, numberOfPlayers, scGameID } = await fetchHeadToHeadDetails(
+    headToHeadRecordId
+  );
+
+  if (!isGameType(gameType)) {
+    sendErrorResponse(res, "headToHead Id invalid", 400);
+    return { isValid: false };
+  }
+
+  const scoreObject = validateAndReturnScoreObject(gameType, body.scoreObject);
+
+  if (scoreObject === null) {
+    sendErrorResponse(res, "score object is not compatible with the game", 400);
+    return { isValid: false };
+  }
+
+  return {
+    isValid: true,
+    details: {
+      headToHeadRecordId,
+      userAddress,
+      gameType,
+      numberOfPlayers,
+      scGameID,
+      scoreObject,
+    },
+  };
+}
+
+async function validateMatchingGame(
+  _gameType: GameType,
+  _gameRecordId: number,
+  _userAddress: string,
+  _res: Response
+): Promise<boolean> {
+  switch (_gameType) {
+    case "higherNumber":
+      return await validateHigherNumber(_gameRecordId, _userAddress, _res);
+      break;
+    case "wordle":
+    case "minesweeper":
+
+    default:
+      throw `validateMatchingGame:${_gameType} not yet supported`;
+  }
+}
+
+async function checkAndDeclareIfWinner(
+  _gamePk: number,
+  _gameDetails: HeadToHeadDetails,
+  res: Response
+) {
+  const { gameType, numberOfPlayers, scGameID } = _gameDetails;
+
+  const matchingGames = await getMatchingGamesForGameRecord(_gamePk, gameType);
+
+  const haveAllPlayersPlayed =
+    numberOfPlayers === matchingGames.length &&
+    matchingGames.every((record) => record.score !== null);
+
+  if (!haveAllPlayersPlayed) {
+    return res.status(200).json({ success: true, hasEveryonePlayed: false });
+  }
+
+  const winner = await completeGameAndGetWinner(matchingGames, gameType);
+
+  const winnerNumber: WinningPlayer = winner.isCreator
+    ? WinningPlayer.Creator
+    : WinningPlayer.Joiner;
+
+  gameLock
+    .winGame(scGameID, winnerNumber)
+    .then((winTx) => console.log("winTx:", winTx));
+
+  return res.status(200).json({ success: true, hasEveryonePlayed: true });
+}
+
+type ValidationResults = inValidHeadToHeadplay | isValidHeadToHeadPlay;
+
+interface inValidHeadToHeadplay {
+  isValid: false;
+}
+
+interface isValidHeadToHeadPlay {
+  isValid: true;
+  details: HeadToHeadDetails;
+}
+
+interface HeadToHeadDetails {
+  headToHeadRecordId: number;
+  userAddress: WalletAddress;
+  gameType: GameType;
+  numberOfPlayers: number;
+  scGameID: number;
+  scoreObject: ScoreObject;
+}
