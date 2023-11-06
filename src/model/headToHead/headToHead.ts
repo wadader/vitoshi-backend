@@ -1,10 +1,10 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { drizzleDb } from "../../database/database";
 import {
   createGameRequests,
   createdGames,
   gameTypes,
-  headToHeadRecords,
+  headToHead,
   higherNumbers,
   joinGameRequests,
   joinedGames,
@@ -14,11 +14,12 @@ import {
 import { GameType, PlayerType, Tx } from "../../types/headToHead";
 import {
   getCreateGameRequest__ID_By_GameId,
-  getCreateGameRequest_ID_By_Identifier,
   insertGameInTx,
 } from "./gameRequest";
 import { getNotExactlyOneErrorStr } from "../higerNumber.ts/higerNumber";
 import { alias } from "drizzle-orm/mysql-core";
+import { ActiveGame } from "../../types/headToHead_socket";
+import { env_Vars } from "../../config/config";
 
 // async function insertHeadToHeadAndGetInsertedId(
 //   _gameIdentifier: string,
@@ -95,9 +96,9 @@ export async function isHeadToHeadInserted(
         throw "game request does not exist yet";
 
       const insertedArr = await drizzleDb
-        .select({ insertedId: headToHeadRecords.id })
-        .from(headToHeadRecords)
-        .where(eq(headToHeadRecords.createGameRequestId, createGameRequest_ID));
+        .select({ insertedId: headToHead.id })
+        .from(headToHead)
+        .where(eq(headToHead.createGameRequestId, createGameRequest_ID));
 
       if (insertedArr.length === 0) return false;
       return true;
@@ -107,14 +108,14 @@ export async function isHeadToHeadInserted(
 
       const headToHeadRecordsArr = await drizzleDb
         .select({
-          headToHeadRecordsId: headToHeadRecords.id,
+          headToHeadRecordsId: headToHead.id,
           joinGameRequestId: joinGameRequests.id,
           joinedGamesId: joinedGames.id,
         })
-        .from(headToHeadRecords)
+        .from(headToHead)
         .innerJoin(
           joinGameRequests,
-          eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
+          eq(joinGameRequests.id, headToHead.joinGameRequestId)
         )
         .innerJoin(joinedGames, eq(joinedGames.id, joinGameRequests.joinedGame))
         .where(
@@ -134,12 +135,12 @@ export async function isHeadToHeadInserted(
 }
 
 // this creates both the head to head game, and the head to head record
-export async function createHeadToHeadGameAndReturnId(
+export async function createHead2HeadGameAndReturnInsertDetails(
   _gameIdentifier: string,
   _playerType: PlayerType,
   _gameType: GameType
-): Promise<number | null> {
-  return await drizzleDb.transaction(async (tx) => {
+): Promise<ActiveGame | null> {
+  const headToHeadId = await drizzleDb.transaction(async (tx) => {
     const headToHeadIdObj = await createHeadToHeadInTx(
       _gameIdentifier,
       _playerType,
@@ -163,6 +164,19 @@ export async function createHeadToHeadGameAndReturnId(
 
     return headToHeadId;
   });
+
+  if (headToHeadId === null) return null;
+  let createdGameDetails = null;
+
+  if (_gameType === "wordle")
+    createdGameDetails = {
+      gameTimeInSeconds: env_Vars.Game.WORDLE_GAMETIME_SECONDS,
+      status: true,
+    } as const;
+  return {
+    headToHeadId,
+    createdGameDetails,
+  };
 }
 
 export async function fetchHeadToHeadDetails(
@@ -181,16 +195,16 @@ export async function fetchHeadToHeadDetails(
       scGameIDFromCreator: createdGames.gameId,
       scGameIDFromJoiner: createdGamesFromJgr.gameId,
     })
-    .from(headToHeadRecords)
+    .from(headToHead)
     .leftJoin(
       createGameRequests,
-      eq(createGameRequests.id, headToHeadRecords.createGameRequestId)
+      eq(createGameRequests.id, headToHead.createGameRequestId)
     )
     .leftJoin(createdGames, eq(createdGames.id, createGameRequests.createdGame))
     .leftJoin(gameTypes, eq(gameTypes.id, createGameRequests.gameTypeId))
     .leftJoin(
       joinGameRequests,
-      eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
+      eq(joinGameRequests.id, headToHead.joinGameRequestId)
     )
     .leftJoin(
       cgrFromJgr,
@@ -201,7 +215,7 @@ export async function fetchHeadToHeadDetails(
       eq(createdGamesFromJgr.id, cgrFromJgr.createdGame)
     )
     .leftJoin(gtFromJgr, eq(gtFromJgr.id, cgrFromJgr.gameTypeId))
-    .where(eq(headToHeadRecords.id, _headToHeadId));
+    .where(eq(headToHead.id, _headToHeadId));
 
   const headToHeadDetails = await headToHeadDetailsQuery;
 
@@ -343,18 +357,77 @@ async function createHeadToHeadRecord(
     ? { ...baseValues, createGameRequestId: requestId }
     : { ...baseValues, joinGameRequestId: requestId };
 
-  await tx.insert(headToHeadRecords).values(values);
+  await tx.insert(headToHead).values(values);
 
   const conditionColumn = isCreator
-    ? headToHeadRecords.createGameRequestId
-    : headToHeadRecords.joinGameRequestId;
+    ? headToHead.createGameRequestId
+    : headToHead.joinGameRequestId;
 
   const [headToHeadIdObj] = await tx
-    .select({ insertedId: headToHeadRecords.id })
-    .from(headToHeadRecords)
+    .select({ insertedId: headToHead.id })
+    .from(headToHead)
     .where(eq(conditionColumn, requestId));
 
   return headToHeadIdObj;
+}
+
+export async function getMatchingHeadToHeadGames(
+  _gamePk: number,
+  gameTable: typeof higherNumbers | typeof wordles,
+  pkColumn: typeof higherNumbers.id | typeof wordles.wordleId,
+  scoreCol:
+    | typeof higherNumbers.submittedNumber
+    | typeof wordles.normalizedScore
+) {
+  // TODO you might be able to replace the separate database calls with one query; if the subquery I tried at the oither place worked. Can implement here.
+
+  const gameIdArr = await drizzleDb
+    .select({
+      join_GameId: joinedGames.gameId,
+      create_GameId: createdGames.gameId,
+    })
+    .from(gameTable)
+    .innerJoin(headToHead, eq(headToHead.id, gameTable.headToHeadId))
+    .leftJoin(
+      createGameRequests,
+      eq(createGameRequests.id, headToHead.createGameRequestId)
+    )
+    .leftJoin(createdGames, eq(createdGames.id, createGameRequests.createdGame))
+    .leftJoin(
+      joinGameRequests,
+      eq(joinGameRequests.id, headToHead.joinGameRequestId)
+    )
+    .leftJoin(joinedGames, eq(joinedGames.id, joinGameRequests.joinedGame))
+    .where(eq(pkColumn, _gamePk));
+
+  if (gameIdArr.length !== 1) return;
+
+  const gameId = gameIdArr[0].create_GameId ?? gameIdArr[0].join_GameId;
+
+  if (gameId === null) return;
+
+  const matchingGames = await drizzleDb
+    .select({
+      score: scoreCol,
+      headToHeadId: headToHead.id,
+      numberOfPlayers: createGameRequests.numberOfPlayers,
+      isCreator: headToHead.isCreator,
+      isJoiner: headToHead.isJoiner,
+    })
+    .from(gameTable)
+    .innerJoin(headToHead, eq(headToHead.id, gameTable.headToHeadId))
+    .leftJoin(
+      createGameRequests,
+      eq(createGameRequests.id, headToHead.createGameRequestId)
+    )
+    .leftJoin(createdGames, eq(createdGames.id, createGameRequests.createdGame))
+    .leftJoin(
+      joinGameRequests,
+      eq(joinGameRequests.id, headToHead.joinGameRequestId)
+    )
+    .leftJoin(joinedGames, eq(joinedGames.id, joinGameRequests.joinedGame))
+    .where(or(eq(createdGames.gameId, gameId), eq(joinedGames.gameId, gameId)));
+  return matchingGames;
 }
 
 //! this DOES NOT get the gameID, which corresponods to the gameID on the contract
@@ -367,15 +440,21 @@ export async function getGamePKFromDB(
 ): Promise<number> {
   let game: typeof higherNumbers | typeof wordles;
   let pkColumn: typeof higherNumbers.id | typeof wordles.wordleId;
-  let headToHeadColumn: typeof higherNumbers.headToHeadRecordId;
+  let headToHeadColumn:
+    | typeof higherNumbers.headToHeadId
+    | typeof wordles.headToHeadId;
 
   switch (_gameType) {
-    // case "wordle": game = wordles
+    case "wordle":
+      game = wordles;
+      pkColumn = wordles.wordleId;
+      headToHeadColumn = wordles.headToHeadId;
     case "higherNumber":
       game = higherNumbers;
       pkColumn = higherNumbers.id;
-      headToHeadColumn = higherNumbers.headToHeadRecordId;
+      headToHeadColumn = higherNumbers.headToHeadId;
       break;
+
     // case "minesweeper": gamem
     default:
       throw `getGamePKFromDB:${_gameType} not implemented yet`;

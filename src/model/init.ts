@@ -12,7 +12,7 @@ let encryptor: Encryption;
 
 async function init() {
   // this will automatically run needed migrations on the database
-  await migrate(drizzleDb, { migrationsFolder: "./src/drizzle" });
+  await migrate(drizzleDb, { migrationsFolder: "./src/drizzle/schema/configured" });
   try {
     console.log("completed migrations");
     areGameTypesDefined();

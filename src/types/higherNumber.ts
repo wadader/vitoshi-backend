@@ -13,6 +13,11 @@ function isHigherNumberScoreObject(
   );
 }
 
-export type { HigherNumberScoreObject };
+interface HigherNumberDetails {
+  gameType: "higherNumber";
+  scoreObject: HigherNumberScoreObject;
+}
+
+export type { HigherNumberScoreObject,HigherNumberDetails };
 
 export { isHigherNumberScoreObject };

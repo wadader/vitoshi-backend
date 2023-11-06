@@ -1,6 +1,12 @@
 import { NextFunction, Request, Response } from "express";
-import { CompletedWordleWithFilename } from "../../../types/wordle";
-import { guessIsValid, isWordArr, words_list } from "./utils";
+import {
+  CompletedWordleWithFilename,
+  WordleGameStatus,
+  WordleScoreObject,
+  guessIsValid,
+  isWordArr,
+} from "../../../types/wordle";
+import { getRandomWord, words_list } from "./utils";
 import { env_Vars } from "../../../config/config";
 import { ERR_NO_PROFILE } from "../../../types/error";
 import { image } from "../../../middleware/images/images";
@@ -20,14 +26,11 @@ export async function startWordle(
         .status(400)
         .json({ gamesInPast, message: "Attempts in time period exceeded" });
 
-    const randomWord =
-      words_list[Math.floor(Math.random() * words_list.length)];
-
     // const randomWord = "poppy";
 
-    const { createdWordleId } = await wordle.createWordleAndGetWordleId(
+    const { createdWordleId } = await wordle.createAndGetId(
       userAddress,
-      String(randomWord).toUpperCase()
+      getRandomWord()
     );
 
     const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
@@ -77,6 +80,48 @@ export async function getGamesPlayedToday(req: Request, res: Response) {
   }
 }
 
+export async function validateWordle(
+  wordleId: number,
+  _scoreObj: WordleScoreObject,
+  res: Response
+): Promise<
+  { isValid: true; attemptAnswer: WordleGameStatus } | { isValid: false }
+> {
+  try {
+    const { attemptedWord, user_word_arr } = _scoreObj;
+
+    if (!guessIsValid(attemptedWord)) {
+      res.status(400).send({ status: false, message: "Word Not In The List" });
+      return { isValid: false };
+    }
+
+    const misplacedLetters: string[] = [];
+    const correctLetters: string[] = [];
+
+    const attemptAnswer = await wordle.checkGameStatus(
+      user_word_arr,
+      wordleId,
+      misplacedLetters,
+      correctLetters
+    );
+
+    if (attemptAnswer.game_already_over) {
+      res.status(400).send({
+        status: true,
+        game_already_over: true,
+        message: "The Game Has Already Ended",
+      });
+      return { isValid: false };
+    }
+
+    return { isValid: true, attemptAnswer };
+  } catch (e) {
+    console.error("Wordle-guess error:", e);
+    res.status(500).json({ status: false, message: "Could Not Continue" });
+    return { isValid: false };
+  }
+}
+
 export async function attemptWord(
   req: Request,
   res: Response,
@@ -98,80 +143,18 @@ export async function attemptWord(
         .status(400)
         .json({ message: "attempt body missing required elements" });
 
-    if (!guessIsValid(attemptedWord))
-      return res
-        .status(400)
-        .send({ status: false, message: "Word Not In The List" });
-
-    if (!isWordArr(user_word_arr))
-      return res
-        .status(400)
-        .json({ status: false, message: "Word in Incorrect Form" });
-
-    const misplacedLetters: string[] = [];
-    const correctLetters: string[] = [];
-
-    const attemptAnswer = await wordle.checkGameStatus(
+    const scoreObj: WordleScoreObject = {
+      attemptedWord,
       user_word_arr,
-      wordleId,
-      misplacedLetters,
-      correctLetters
-    );
+    };
 
-    if (attemptAnswer.game_already_over)
-      return res.status(400).send({
-        status: true,
-        game_already_over: true,
-        message: "The Game Has Already Ended",
-      });
+    const validateWordleResult = await validateWordle(wordleId, scoreObj, res);
 
-    const numberOfAttempts = attemptAnswer.attempts;
+    if (!validateWordleResult.isValid) return;
 
-    let update = await wordle.updateWordleRecord(
-      wordleId,
-      attemptAnswer.user_won === true,
-      numberOfAttempts
-    );
+    const attemptAnswer = validateWordleResult.attemptAnswer;
 
-    if (update.updateSuccessful) {
-      const responseArr = attemptAnswer.responseArr;
-      if (responseArr) {
-        const sanitizedResponseArr = await wordle.removeInWordDuplicates(
-          { wordleId, attemptedWord },
-          responseArr
-        );
-
-        if (update.did_user_lose) {
-          return res.status(200).send({
-            did_user_lose: true,
-            did_user_win: false,
-            responseArr: sanitizedResponseArr,
-          });
-        }
-
-        if (attemptAnswer.user_won) {
-          const normalizedScore = await wordle.getNormalizedScore(wordleId);
-          const score =
-            (normalizedScore && normalizedScore.toFixed(0)) || undefined;
-          return res.status(200).send({
-            did_user_lose: false,
-            did_user_win: true,
-            play_time: update.play_time,
-            score,
-            numberOfAttempts: numberOfAttempts + 1,
-            responseArr: sanitizedResponseArr,
-          });
-        }
-
-        return res.status(200).send({
-          did_user_lose: false,
-          did_user_win: false,
-          responseArr: sanitizedResponseArr,
-        });
-      }
-    }
-
-    throw "Could Not Update Wordle Record";
+    playWord(wordleId, scoreObj, attemptAnswer, res);
   } catch (e) {
     console.error("Wordle-guess error:", e);
     res.status(500).json({ status: false, message: "Could Not Continue" });
@@ -307,5 +290,65 @@ export async function getHighScoresBetweenDays(
     }
     console.error("wordle-getScores-error:", e);
     res.status(500).json({ message: "error getting wordle scores" });
+  }
+}
+
+export async function playWord(
+  wordleId: number,
+  scoreObject: WordleScoreObject,
+  attemptAnswer: WordleGameStatus,
+  res: Response
+) {
+  try {
+    const numberOfAttempts = attemptAnswer.attempts;
+
+    const { attemptedWord } = scoreObject;
+
+    let update = await wordle.updateWordleRecord(
+      wordleId,
+      attemptAnswer.user_won === true,
+      numberOfAttempts
+    );
+
+    if (update.updateSuccessful) {
+      const responseArr = attemptAnswer.responseArr;
+      if (responseArr) {
+        const sanitizedResponseArr = await wordle.removeInWordDuplicates(
+          { wordleId, attemptedWord },
+          responseArr
+        );
+
+        if (update.did_user_lose) {
+          res.status(200).send({
+            did_user_lose: true,
+            did_user_win: false,
+            responseArr: sanitizedResponseArr,
+          });
+        }
+
+        if (attemptAnswer.user_won) {
+          const normalizedScore = await wordle.getNormalizedScore(wordleId);
+          const score =
+            (normalizedScore && normalizedScore.toFixed(0)) || undefined;
+          res.status(200).send({
+            did_user_lose: false,
+            did_user_win: true,
+            play_time: update.play_time,
+            score,
+            numberOfAttempts: numberOfAttempts + 1,
+            responseArr: sanitizedResponseArr,
+          });
+        }
+
+        res.status(200).send({
+          did_user_lose: false,
+          did_user_win: false,
+          responseArr: sanitizedResponseArr,
+        });
+      }
+    } else throw "Could Not Update Wordle Record";
+  } catch (e) {
+    console.error("Wordle-guess error:", e);
+    res.status(500).json({ status: false, message: "Could Not Continue" });
   }
 }

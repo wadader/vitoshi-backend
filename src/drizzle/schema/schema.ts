@@ -158,13 +158,14 @@ export const wordles = mysqlTable(
       .notNull()
       .references(() => players.playerId),
     isWordleRunning: boolean("is_wordle_running").notNull(),
-    hasUserWon: boolean("has_user_won").notNull(),
-    attempts: int("attempts").notNull(),
+    hasUserWon: boolean("has_user_won").notNull().default(false),
+    attempts: int("attempts").notNull().default(0),
     startTime: bigint("start_time", { mode: "number" }).notNull(),
     endTime: bigint("end_time", { mode: "number" }),
     playTime: bigint("play_time", { mode: "number" }),
     score: double("score"),
     normalizedScore: float("normalized_score"),
+    headToHeadId: int("head_to_head_id").references(() => headToHead.id),
   },
   (table) => {
     return {
@@ -190,7 +191,9 @@ export const createGameRequests = mysqlTable("create_game_requests", {
   creatorWallet: char("creator_wallet", { length: 42 }).notNull(),
   createGameIdentifier: varchar("create_game_identifier", {
     length: 200,
-  }).notNull().unique(),
+  })
+    .notNull()
+    .unique(),
   isCreated: boolean("is_created").default(false).notNull(),
   createdGame: int("created_game_id").references(() => createdGames.id),
   isCreatorReady: boolean("is_creator_ready").notNull().default(false),
@@ -233,10 +236,10 @@ export const higherNumbers = mysqlTable("higher_numbers", {
     .notNull()
     .references(() => players.playerId),
   submittedNumber: int("submitted_number"),
-  headToHeadRecordId: int("hthr_id").references(() => headToHeadRecords.id),
+  headToHeadId: int("hthr_id").references(() => headToHead.id),
 });
 
-export const headToHeadRecords = mysqlTable("head_to_head", {
+export const headToHead = mysqlTable("head_to_head", {
   id: int("id").primaryKey().autoincrement(),
   isHeadToHead: boolean("is_head_to_head").notNull(),
   isCreator: boolean("is_creator_game").notNull(),
@@ -248,6 +251,6 @@ export const headToHeadRecords = mysqlTable("head_to_head", {
 export const winners = mysqlTable("winners", {
   id: int("id").primaryKey().autoincrement(),
   winningGame: int("winner")
-    .references(() => headToHeadRecords.id)
+    .references(() => headToHead.id)
     .notNull(),
 });

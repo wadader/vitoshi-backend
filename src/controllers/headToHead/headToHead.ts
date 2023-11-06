@@ -5,12 +5,13 @@ import { env_Vars, error500Message } from "../../config/config";
 import { drizzleDb } from "../../database/database";
 import {
   CreateGameRequestResponse,
+  GameDetails,
   GameType,
+  HeadToHeadDetails,
   JoinGameRequestResponse,
   MatchingGamesArr,
   PlayerType,
-  ScoreObject,
-  WalletAddress,
+  ValidationResults,
   WinningPlayer,
   isCreateGameRequestBody,
   isGameType,
@@ -53,16 +54,19 @@ import {
 import {
   createGameRequests,
   createdGames,
-  headToHeadRecords,
+  headToHead,
+  higherNumbers,
   joinGameRequests,
   joinedGames,
   winners,
+  wordles,
 } from "../../drizzle/schema/schema";
 
-import { eq, inArray, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
-  createHeadToHeadGameAndReturnId,
+  createHead2HeadGameAndReturnInsertDetails,
   fetchHeadToHeadDetails,
+  getMatchingHeadToHeadGames,
   getGamePKFromDB,
 } from "../../model/headToHead/headToHead";
 import { isHigherNumberScoreObject } from "../../types/higherNumber";
@@ -71,6 +75,8 @@ import {
   validateHigherNumber,
 } from "../games/higherNumber/higherNumber";
 import { higherNumber } from "../../model/higerNumber.ts/higerNumber";
+import { WordleGameStatus, isAttemptWordleObj } from "../../types/wordle";
+import { playWord, validateWordle } from "../games/wordle";
 
 class GameLock {
   constructor() {
@@ -520,7 +526,7 @@ async function startAndSignal(
 ) {
   console.log("startAndSignal");
 
-  const headToHeadId = await createHeadToHeadGameAndReturnId(
+  const headToHeadId = await createHead2HeadGameAndReturnInsertDetails(
     _createGameIdentifier,
     "creator",
     _gameType
@@ -532,10 +538,10 @@ async function startAndSignal(
     .to(_createGameIdentifier)
     .emit("headToHead:game:active", headToHeadId);
 
-  _joinGameIdentifiers.forEach(async (singleJGIde) => {
-    if (singleJGIde) {
-      const headToHeadId = await createHeadToHeadGameAndReturnId(
-        singleJGIde,
+  _joinGameIdentifiers.forEach(async (singleJGIdentifier) => {
+    if (singleJGIdentifier) {
+      const headToHeadId = await createHead2HeadGameAndReturnInsertDetails(
+        singleJGIdentifier,
         "joiner",
         _gameType
       );
@@ -543,7 +549,7 @@ async function startAndSignal(
         throw `creating head to head game failed for:${_createGameIdentifier}`;
 
       headToHeadIo.io
-        .to(singleJGIde)
+        .to(singleJGIdentifier)
         .emit("headToHead:game:active", headToHeadId);
     }
   });
@@ -570,61 +576,79 @@ export async function genericPlay(
   next: NextFunction
 ) {
   try {
-    const validationResults = await validateHeadToHeadAndGetDetails(
+    const headToHeadValidation = await validateHeadToHeadAndGetDetails(
       req.body,
       res
     );
-    if (!validationResults.isValid) return;
 
-    const { headToHeadRecordId, gameType, userAddress } =
-      validationResults.details;
+    //don't need to handle res as it being passed, and handled in validateHeadToHeadAndGetDetails
+    if (!headToHeadValidation.isValid) return;
 
-    const gamePk = await getGamePKFromDB(headToHeadRecordId, gameType);
+    const headToHeadDetails = headToHeadValidation.details;
+    const gameSpecificDetails = headToHeadDetails.gameDetails;
 
-    const isMatchingGameValidated = await validateMatchingGame(
-      gameType,
+    const gamePk = await getGamePKFromDB(
+      headToHeadDetails.headToHeadRecordId,
+      gameSpecificDetails.gameType
+    );
+
+    const gameValidation = await validateMatchingGameAndGetGameObjects(
       gamePk,
-      userAddress,
+      headToHeadDetails,
       res
     );
 
-    if (!isMatchingGameValidated) return;
+    if (!gameValidation.isValid) return;
 
-    await playMatchingGame(validationResults.details, gamePk, res);
+    const gameObject = gameValidation.gameObject || null;
 
-    checkAndDeclareIfWinner(gamePk, validationResults.details, res);
+    await playMatchingGame(headToHeadDetails, gamePk, res, gameObject);
+
+    checkAndDeclareIfWinner(gamePk, headToHeadDetails, res);
   } catch (e) {
     console.error("genericPlay- error:", e);
-    res.status(500).json({ status: false, message: "Could Not Continue" });
+    res
+      .status(500)
+      .json({ status: false, message: "Could Not Continue. Try again later" });
   }
 }
 
-function validateAndReturnScoreObject(_gameType: GameType, _scoreObj: unknown) {
+function validateAndReturnGameDetail(
+  _gameType: GameType,
+  _scoreObj: unknown
+): GameDetails | null {
   switch (_gameType) {
     case "higherNumber":
-      if (isHigherNumberScoreObject(_scoreObj)) return _scoreObj;
+      if (isHigherNumberScoreObject(_scoreObj))
+        return { gameType: _gameType, scoreObject: _scoreObj };
       return null;
-    // case "wordle":
-    //   return _scoreObj as number;
-    //   break;
+    case "wordle":
+      if (isAttemptWordleObj(_scoreObj))
+        return { gameType: _gameType, scoreObject: _scoreObj };
+      return null;
     default:
       throw `doesScoreObjectMatchGameType:${_gameType} not yet supported`;
   }
 }
 
 async function playMatchingGame(
-  _gameDetails: HeadToHeadDetails,
+  _headToHeadDetails: HeadToHeadDetails,
   _gameRecordId: number,
-  _res: Response
+  _res: Response,
+  gameObject: WordleGameStatus | null
 ) {
-  const { gameType, scoreObject, userAddress } = _gameDetails;
+  const { userAddress, gameDetails } = _headToHeadDetails;
+  const { gameType, scoreObject } = gameDetails;
 
   switch (gameType) {
     case "higherNumber":
       await playHigherNumber(_gameRecordId, scoreObject, userAddress, _res);
       break;
     case "wordle":
-    case "minesweeper":
+      if (!gameObject)
+        throw `playMatchingGame-errror:gameObject required for ${gameType}`;
+      await playWord(_gameRecordId, scoreObject, gameObject, _res);
+    // case "minesweeper":
 
     default:
   }
@@ -634,20 +658,39 @@ async function getMatchingGamesForGameRecord(
   _gameRecordId: number,
   _gameType: GameType
 ): Promise<MatchingGamesArr> {
+  let gameTable: typeof wordles | typeof higherNumbers;
+  let pkCol: typeof wordles.wordleId | typeof higherNumbers.id;
+  let scoreCol:
+    | typeof wordles.normalizedScore
+    | typeof higherNumbers.submittedNumber;
+
   switch (_gameType) {
     case "higherNumber":
-      let matchingGames = await higherNumber.getAllGamesInHeadToHead(
-        _gameRecordId
-      );
-      if (!matchingGames)
-        throw `getMatchingGamesForScGameId-error: no matching games for _gameRecordId:${_gameRecordId},gaemType:${_gameType}`;
-      return matchingGames;
+      gameTable = higherNumbers;
+      pkCol = higherNumbers.id;
+      scoreCol = higherNumbers.submittedNumber;
       break;
+
     case "wordle":
-    case "minesweeper":
+      gameTable = wordles;
+      pkCol = wordles.wordleId;
+      scoreCol = wordles.normalizedScore;
+      break;
+
     default:
       throw `getMatchingGamesForScGameId:${_gameType} not implemented`;
   }
+
+  const matchingGames = await getMatchingHeadToHeadGames(
+    _gameRecordId,
+    gameTable,
+    pkCol,
+    scoreCol
+  );
+
+  if (!matchingGames)
+    throw `getMatchingGamesForScGameId-error: no matching games for _gameRecordId:${_gameRecordId},gaemType:${_gameType}`;
+  return matchingGames;
 }
 
 async function completeGameAndGetWinner(
@@ -658,13 +701,13 @@ async function completeGameAndGetWinner(
 
   switch (_gameType) {
     case "higherNumber":
-      {
-        winningOrder = "highestScoreWins";
-      }
+      winningOrder = "highestScoreWins";
       break;
 
     case "wordle":
-    case "minesweeper":
+      winningOrder = "highestScoreWins";
+      break;
+
     default:
       throw `${_gameType} not implemented yet`;
   }
@@ -675,19 +718,19 @@ async function completeGameAndGetWinner(
 
   const createdGameRequestIdArr = await drizzleDb
     .select({
-      createGameReqId: headToHeadRecords.createGameRequestId,
+      createGameReqId: headToHead.createGameRequestId,
       joinGameCreateGameReqId: joinGameRequests.createGameRequestId,
     })
-    .from(headToHeadRecords)
+    .from(headToHead)
     .leftJoin(
       createGameRequests,
-      eq(createGameRequests.id, headToHeadRecords.createGameRequestId)
+      eq(createGameRequests.id, headToHead.createGameRequestId)
     )
     .leftJoin(
       joinGameRequests,
-      eq(joinGameRequests.id, headToHeadRecords.joinGameRequestId)
+      eq(joinGameRequests.id, headToHead.joinGameRequestId)
     )
-    .where(eq(headToHeadRecords.id, winnerHeadToHeadId));
+    .where(eq(headToHead.id, winnerHeadToHeadId));
 
   const createdGameReqId =
     createdGameRequestIdArr[0].createGameReqId ??
@@ -777,7 +820,7 @@ async function validateHeadToHeadAndGetDetails(
     return { isValid: false };
   }
 
-  const scoreObject = validateAndReturnScoreObject(gameType, body.scoreObject);
+  const scoreObject = validateAndReturnGameDetail(gameType, body.scoreObject);
 
   if (scoreObject === null) {
     sendErrorResponse(res, "score object is not compatible with the game", 400);
@@ -789,40 +832,59 @@ async function validateHeadToHeadAndGetDetails(
     details: {
       headToHeadRecordId,
       userAddress,
-      gameType,
       numberOfPlayers,
       scGameID,
-      scoreObject,
+      gameDetails: scoreObject,
     },
   };
 }
 
-async function validateMatchingGame(
-  _gameType: GameType,
+async function validateMatchingGameAndGetGameObjects(
   _gameRecordId: number,
-  _userAddress: string,
+  _headToHeadDetails: HeadToHeadDetails,
   _res: Response
-): Promise<boolean> {
-  switch (_gameType) {
+): Promise<
+  { isValid: true; gameObject?: WordleGameStatus } | { isValid: false }
+> {
+  const { userAddress, gameDetails } = _headToHeadDetails;
+  const { gameType } = gameDetails;
+
+  let isValid: boolean;
+  switch (gameType) {
     case "higherNumber":
-      return await validateHigherNumber(_gameRecordId, _userAddress, _res);
+      isValid = await validateHigherNumber(_gameRecordId, userAddress, _res);
+      if (isValid) return { isValid: true };
+      return { isValid: false };
       break;
     case "wordle":
-    case "minesweeper":
-
+      const validateWordleResult = await validateWordle(
+        _gameRecordId,
+        gameDetails.scoreObject,
+        _res
+      );
+      if (validateWordleResult.isValid)
+        return {
+          isValid: true,
+          gameObject: validateWordleResult.attemptAnswer,
+        };
+      return { isValid: false };
+      break;
     default:
-      throw `validateMatchingGame:${_gameType} not yet supported`;
+      throw `validateMatchingGame:${gameType} not yet supported`;
   }
 }
 
 async function checkAndDeclareIfWinner(
   _gamePk: number,
-  _gameDetails: HeadToHeadDetails,
+  _headToHeadDetails: HeadToHeadDetails,
   res: Response
 ) {
-  const { gameType, numberOfPlayers, scGameID } = _gameDetails;
+  const { gameDetails, numberOfPlayers, scGameID } = _headToHeadDetails;
 
-  const matchingGames = await getMatchingGamesForGameRecord(_gamePk, gameType);
+  const matchingGames = await getMatchingGamesForGameRecord(
+    _gamePk,
+    gameDetails.gameType
+  );
 
   const haveAllPlayersPlayed =
     numberOfPlayers === matchingGames.length &&
@@ -832,7 +894,10 @@ async function checkAndDeclareIfWinner(
     return res.status(200).json({ success: true, hasEveryonePlayed: false });
   }
 
-  const winner = await completeGameAndGetWinner(matchingGames, gameType);
+  const winner = await completeGameAndGetWinner(
+    matchingGames,
+    gameDetails.gameType
+  );
 
   const winnerNumber: WinningPlayer = winner.isCreator
     ? WinningPlayer.Creator
@@ -843,24 +908,4 @@ async function checkAndDeclareIfWinner(
     .then((winTx) => console.log("winTx:", winTx));
 
   return res.status(200).json({ success: true, hasEveryonePlayed: true });
-}
-
-type ValidationResults = inValidHeadToHeadplay | isValidHeadToHeadPlay;
-
-interface inValidHeadToHeadplay {
-  isValid: false;
-}
-
-interface isValidHeadToHeadPlay {
-  isValid: true;
-  details: HeadToHeadDetails;
-}
-
-interface HeadToHeadDetails {
-  headToHeadRecordId: number;
-  userAddress: WalletAddress;
-  gameType: GameType;
-  numberOfPlayers: number;
-  scGameID: number;
-  scoreObject: ScoreObject;
 }

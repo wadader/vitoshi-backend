@@ -1,6 +1,6 @@
 import { ResultSetHeader } from "mysql2";
 import { env_Vars } from "../../config/config";
-import { connection } from "../../database/database";
+import { connection, drizzleDb } from "../../database/database";
 import {
   getErr_ProfileNotCreated,
   profileNotFoundSqlMessage,
@@ -10,7 +10,7 @@ import {
   AttemptedWordChar,
   CompletedWordleRecord,
   CorrectWord,
-  GameStatus,
+  WordleGameStatus,
   HighScore,
   IsWordleRunning,
   Start_Time,
@@ -19,6 +19,17 @@ import {
   WordleResultRecord,
   WordleWordInformation,
 } from "../../types/wordle";
+import {
+  createGameRequests,
+  createdGames,
+  headToHead,
+  wordles,
+  joinGameRequests,
+  joinedGames,
+} from "../../drizzle/schema/schema";
+import { eq, or } from "drizzle-orm";
+import { Tx } from "../../types/headToHead";
+import { getRandomWord } from "../../controllers/games/wordle/utils";
 
 const MAX_ATTEMPTS_ALLOWED = 6;
 
@@ -38,8 +49,8 @@ export class Wordle {
           word VARCHAR(255) NOT NULL,
           player_id INT NOT NULL,
           is_wordle_running BOOLEAN NOT NULL,
-          has_user_won BOOLEAN NOT NULL,
-          attempts INT NOT NULL,
+          has_user_won BOOLEAN NOT NULL DEFAULT false,
+          attempts INT NOT NULL DEFAULT 0,
           start_time BIGINT NOT NULL,
           end_time BIGINT,
           play_time BIGINT DEFAULT NULL,
@@ -59,7 +70,10 @@ export class Wordle {
                                      ELSE 
                                         NULL
                                      END) STORED,
-          FOREIGN KEY (player_id) REFERENCES players(player_id)
+          head_to_head_id INT,
+          FOREIGN KEY (player_id) REFERENCES players(player_id),
+          FOREIGN KEY (head_to_head_id) REFERENCES head_to_head(id)
+
       );`;
 
       connection.query(createWordlesTableQuery, async function (err, result) {
@@ -82,7 +96,35 @@ export class Wordle {
       });
   }
 
-  createWordleAndGetWordleId(
+  insertHeadToHeadInTx = async (
+    _headToHeadId: number,
+    _playerId: number,
+    tx: Tx
+  ) => {
+    try {
+      const randomWord = getRandomWord();
+
+      const result = await tx.insert(wordles).values({
+        playerId: _playerId,
+        headToHeadId: _headToHeadId,
+        word: randomWord,
+        attempts: 0,
+        isWordleRunning: true,
+        startTime: Date.now(),
+      });
+
+      const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
+
+      setTimeout(() => {
+        this.abandonWordle(result[0].insertId);
+      }, Number(gameTimeInSeconds) * 1000);
+    } catch (e) {
+      console.error("Wordles-insertHeadToHead-error:", e);
+      throw e;
+    }
+  };
+
+  createAndGetId(
     userAddress: string,
     word: string
   ): Promise<{ createdWordleId: number }> {
@@ -111,7 +153,7 @@ export class Wordle {
     wordleId: number,
     misplacedLetters: string[],
     correctLetters: string[]
-  ): Promise<GameStatus> {
+  ): Promise<WordleGameStatus> {
     try {
       const isWordleRunning = await this.getIsWordleRunnig(wordleId);
       if (!isWordleRunning) return { game_already_over: true, attempts: 0 };
@@ -127,7 +169,7 @@ export class Wordle {
 
       const createResultFunc = this.createResultObj;
 
-      const res: GameStatus = await new Promise<GameStatus>(
+      const res: WordleGameStatus = await new Promise<WordleGameStatus>(
         (resolve, reject) => {
           connection.query(
             getCorrectWordFromWordIdQuery,
@@ -801,7 +843,6 @@ export class Wordle {
 ORDER BY
   normalized_score DESC, play_time ASC, attempts ASC`;
 }
-
 
 interface NormalizedScore extends ResultSetHeader {
   normalized_score: number;

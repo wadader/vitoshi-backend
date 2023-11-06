@@ -1,5 +1,3 @@
-import { AttemptedWordChar } from "../../../types/wordle";
-
 export const words_list = [
   "which",
   "there",
@@ -18875,28 +18873,12 @@ export const VALID_GUESSES = [
   "zymic",
 ];
 
-const VALID_GUESSES_MAP = new Map(VALID_GUESSES.map((word) => [word, true]));
+export const VALID_GUESSES_MAP = new Map(
+  VALID_GUESSES.map((word) => [word, true])
+);
 
-export const isWordArr = (
-  toBeDetermined: unknown
-): toBeDetermined is AttemptedWordChar[] => {
-  if (Array.isArray(toBeDetermined)) {
-    const isStringArray =
-      toBeDetermined.length > 0 &&
-      toBeDetermined.every((value) => {
-        return (
-          typeof value.checked === "boolean" &&
-          typeof value.correct === "boolean" &&
-          typeof value.value === "string"
-        );
-      });
-
-    return isStringArray;
-  }
-  return false;
-};
-
-export const guessIsValid = (word: string): boolean => {
-  const isValid = VALID_GUESSES_MAP.get(word.toLowerCase());
-  return isValid || false;
-};
+export function getRandomWord() {
+  return words_list[
+    Math.floor(Math.random() * words_list.length)
+  ].toUpperCase();
+}

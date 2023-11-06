@@ -21,9 +21,9 @@ import {
   joinGameRequests,
   gameTypes,
   joinedGames,
-  headToHeadRecords,
+  headToHead,
 } from "../../drizzle/schema/schema";
-import { encryptor } from "../init";
+import { encryptor, wordle } from "../init";
 import { higherNumber } from "../higerNumber.ts/higerNumber";
 
 async function getWalletFromRequestsTable(
@@ -501,63 +501,23 @@ async function getGameTypeFromGameId(_gameId: number): Promise<GameType> {
   return gameType;
 }
 
-
-
-// this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
-// async function insertGameAndReturnHeadToHeadId(
-//   _gameType: GameType,
-//   _headToHeadId: number
-// ): Promise<number> {
-//   switch (_gameType) {
-//     case "wordle":
-//       throw "wordle not implemented yet";
-//     case "minesweeper":
-//       "minesweeper not implemented yet";
-//     case "higherNumber":
-//       return await higherNumber.insertHeadToHeadAndReturnId(_headToHeadId);
-//     default:
-//       throw "game type is invalid";
-//   }
-// }
-
-// this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
-// async function insertGame<TxDefined extends Tx>(
-//   _gameType: GameType,
-//   _headToHeadId: number,
-//   tx: TxDefined
-// ): Promise<void> {
-
-//   switch (_gameType) {
-//     case "wordle":
-//       throw "wordle not implemented yet";
-//     case "minesweeper":
-//       "minesweeper not implemented yet";
-//     case "higherNumber":
-//       await higherNumber.insertHeadToHead(_headToHeadId);
-//     default:
-//       throw "game type is invalid";
-//   }
-// }
-
 // this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
 async function insertGameInTx(
   _gameType: GameType,
   _headToHeadId: number,
-  playerId: number,
+  _playerId: number,
   tx: Tx
 ): Promise<void> {
   switch (_gameType) {
     case "wordle":
-      throw "wordle not implemented yet";
-
-    case "minesweeper":
-      throw "minesweeper not implemented yet";
+      await wordle.insertHeadToHeadInTx(_headToHeadId, _playerId, tx);
+      break;
     case "higherNumber":
-      await higherNumber.insertHeadToHeadInTx(_headToHeadId, playerId, tx);
+      await higherNumber.insertHeadToHeadInTx(_headToHeadId, _playerId, tx);
       break;
     default:
       console.error("game type is invalid");
-      console.table({ _gameType, _headToHeadId, playerId, tx });
+      console.table({ _gameType, _headToHeadId, playerId: _playerId, tx });
       throw `game type is invalid:${_gameType}`;
   }
 }

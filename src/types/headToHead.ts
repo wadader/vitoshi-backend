@@ -5,7 +5,8 @@ import {
   MySql2QueryResultHKT,
 } from "drizzle-orm/mysql2";
 import { ExtractTablesWithRelations } from "drizzle-orm";
-import { HigherNumberScoreObject } from "./higherNumber";
+import { HigherNumberDetails, HigherNumberScoreObject } from "./higherNumber";
+import { WordleGameDetails, WordleScoreObject } from "./wordle";
 
 type Hash = `0x${string & { length: 64 }}`;
 type WalletAddress = `0x${string & { length: 40 }}`;
@@ -97,7 +98,7 @@ function isJoinGameRequestBody(value: unknown): value is JoinGameRequestBody {
   return txHashExists && joinerWalletExists;
 }
 
-const GAME_TYPES_ARR = ["wordle", "minesweeper", "higherNumber"] as const;
+const GAME_TYPES_ARR = ["wordle", "higherNumber"] as const;
 type GameType = (typeof GAME_TYPES_ARR)[number];
 
 function isGameType(_str: string): _str is GameType {
@@ -150,8 +151,6 @@ interface HeadToHeadPlayRequest extends AuthenticatedRequest {
   scoreObject: unknown;
 }
 
-type ScoreObject = HigherNumberScoreObject;
-
 function isHeadToHeadPlayRequest(_obj: unknown): _obj is HeadToHeadPlayRequest {
   return (
     typeof _obj === "object" &&
@@ -169,6 +168,27 @@ type MatchingGamesArr = {
   headToHeadId: number;
 }[];
 
+type ValidationResults = inValidHeadToHeadplay | isValidHeadToHeadPlay;
+
+interface inValidHeadToHeadplay {
+  isValid: false;
+}
+
+interface isValidHeadToHeadPlay {
+  isValid: true;
+  details: HeadToHeadDetails;
+}
+
+interface HeadToHeadDetails {
+  headToHeadRecordId: number;
+  userAddress: WalletAddress;
+  numberOfPlayers: number;
+  scGameID: number;
+  gameDetails: GameDetails;
+}
+
+type GameDetails = HigherNumberDetails | WordleGameDetails;
+
 export type {
   Hash,
   WalletAddress,
@@ -182,9 +202,11 @@ export type {
   CreateGameRequest,
   JoinGameRequest,
   Tx,
-  ScoreObject,
   HeadToHeadPlayRequest,
   MatchingGamesArr,
+  ValidationResults,
+  HeadToHeadDetails,
+  GameDetails
 };
 
 export {
@@ -196,5 +218,5 @@ export {
   GAME_TYPES_ARR,
   isGameType,
   isHeadToHeadPlayRequest,
-  WinningPlayer
+  WinningPlayer,
 };
