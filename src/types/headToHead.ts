@@ -128,11 +128,11 @@ type DbRow<
 type Tx = MySqlTransaction<
   MySql2QueryResultHKT,
   MySql2PreparedQueryHKT,
-  typeof import("/home/mba/M/dev/Dan/VG/Backend/vitoshi-backend/src/drizzle/schema/schema"),
-  ExtractTablesWithRelations<
-    typeof import("/home/mba/M/dev/Dan/VG/Backend/vitoshi-backend/src/drizzle/schema/schema")
-  >
+  typeof import("../drizzle/schema/schema"),
+  ExtractTablesWithRelations<typeof import("../drizzle/schema/schema")>
 >;
+
+("../");
 
 enum WinningPlayer {
   None = 0,
@@ -166,6 +166,10 @@ type MatchingGamesArr = {
   isJoiner: boolean;
   score: number | null;
   headToHeadId: number;
+  joinGameIdentifier: string | null;
+  createGameIdentifier: string | null;
+  creatorWallet: string | null;
+  joinerWallet: string | null;
 }[];
 
 type ValidationResults = inValidHeadToHeadplay | isValidHeadToHeadPlay;
@@ -206,7 +210,7 @@ export type {
   MatchingGamesArr,
   ValidationResults,
   HeadToHeadDetails,
-  GameDetails
+  GameDetails,
 };
 
 export {

@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@thirdweb-dev/auth": "^3.2.7",
+    "@ungap/structured-clone": "^1.2.0",
     "alchemy-sdk": "^2.8.2",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
@@ -28,6 +29,7 @@
     "@types/express": "^4.17.13",
     "@types/multer": "^1.4.7",
     "@types/node": "^18.7.16",
+    "@types/ungap__structured-clone": "^0.3.1",
     "@typescript/analyze-trace": "^0.10.0",
     "concurrently": "^7.4.0",
     "drizzle-kit": "^0.19.13",

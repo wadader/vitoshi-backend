@@ -16,18 +16,10 @@ import {
   Start_Time,
   TimeFrame,
   WordAndAttempts,
-  WordleResultRecord,
   WordleWordInformation,
 } from "../../types/wordle";
-import {
-  createGameRequests,
-  createdGames,
-  headToHead,
-  wordles,
-  joinGameRequests,
-  joinedGames,
-} from "../../drizzle/schema/schema";
-import { eq, or } from "drizzle-orm";
+import { wordles } from "../../drizzle/schema/schema";
+
 import { Tx } from "../../types/headToHead";
 import { getRandomWord } from "../../controllers/games/wordle/utils";
 

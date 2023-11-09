@@ -1,7 +1,8 @@
-import { DefaultEventsMap } from "socket.io/dist/typed-events";
 import { Server, Socket } from "socket.io";
-import { WalletAddress } from "./headToHead";
+import { Hash, WalletAddress } from "./headToHead";
 import { CreatedWordleDetails } from "./wordle";
+import { DefaultEventsMap } from "./socket";
+
 
 export interface HeadToHead_ClientToServerEvents {
   "headToHead:gameCreated-request": (gameIdentifier: string) => void;
@@ -28,6 +29,8 @@ export interface HeadToHead_ServerToClientEvents {
   "headToHead:allPlayersReady-confirmed": () => void;
   "headToHead:countdown": (_count: number) => void;
   "headToHead:game:active": (gameDetails: ActiveGame) => void;
+  "headToHead:matchingGames:completed": () => void;
+  "headToHead:winner:finalized": (winner: string, tx: string) => void;
 }
 
 export interface ActiveGame {

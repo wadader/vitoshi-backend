@@ -218,7 +218,7 @@ export const createdGames = mysqlTable("created_games", {
   id: int("id").primaryKey().autoincrement(),
   hash: char("tx_hash", { length: 66 }).unique().notNull(),
   creatorWallet: char("creator_wallet", { length: 42 }).notNull(),
-  gameId: int("created_game_id").unique().notNull(),
+  gameId: int("game_id").unique().notNull(),
   isGameRefunded: boolean("is_game_refunded"),
 });
 
@@ -227,7 +227,7 @@ export const joinedGames = mysqlTable("joined_games", {
   hash: char("tx_hash", { length: 66 }).unique().notNull(),
   joinerWallet: char("joiner_wallet", { length: 42 }).notNull(),
   playerNumber: int("player_number").notNull(),
-  gameId: int("joined_game_id").notNull(),
+  gameId: int("game_id").notNull(),
 });
 
 export const higherNumbers = mysqlTable("higher_numbers", {

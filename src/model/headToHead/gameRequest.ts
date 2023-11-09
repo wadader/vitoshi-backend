@@ -406,29 +406,54 @@ async function getCreatedGameWithHash(
   if (foundGame) return foundGame.id;
 }
 
-async function areAllPlayersReady(_createdGame_ID: number): Promise<boolean> {
-  const isCreatorReady_Promise = drizzleDb
-    .selectDistinct({ isCreatorReady: createGameRequests.isCreatorReady })
+async function areAllPlayersReady(_gameID: number): Promise<boolean> {
+  const areAllAreadyArr = await drizzleDb
+    .select({
+      isCreatorReady: createGameRequests.isCreatorReady,
+      isJoinerReady: joinGameRequests.isJoinerReady,
+    })
     .from(createGameRequests)
-    .where(eq(createGameRequests.createdGame, _createdGame_ID));
+    .innerJoin(
+      createdGames,
+      eq(createdGames.id, createGameRequests.createdGame)
+    )
+    .innerJoin(
+      joinGameRequests,
+      eq(joinGameRequests.createGameRequestId, createGameRequests.id)
+    )
+    .innerJoin(joinedGames, eq(joinedGames.id, joinGameRequests.joinedGame))
+    .where(
+      or(eq(createdGames.gameId, _gameID), eq(joinedGames.gameId, _gameID))
+    );
 
-  const areAllJoinerReady_Promise = drizzleDb
-    .select({ isJoinerReady: joinGameRequests.isJoinerReady })
-    .from(joinGameRequests)
-    .where(eq(joinGameRequests.createGameRequestId, _createdGame_ID));
+  console.log("areAllAready:", areAllAreadyArr);
 
-  const [isCreatorReadyArr, areAllJoinersReadyArr] = await Promise.all([
-    isCreatorReady_Promise,
-    areAllJoinerReady_Promise,
-  ]);
-
-  const isCreatorReady =
-    isCreatorReadyArr[0] && isCreatorReadyArr[0].isCreatorReady;
-  const areAllJoinerReady = areAllJoinersReadyArr.every(
-    (joiner) => joiner.isJoinerReady
+  return areAllAreadyArr.every(
+    (record) => record.isCreatorReady && record.isJoinerReady
   );
-  if (isCreatorReady && areAllJoinerReady) return true;
-  return false;
+
+  // const isCreatorReady_Promise = drizzleDb
+  //   .selectDistinct({ isCreatorReady: createGameRequests.isCreatorReady })
+  //   .from(createGameRequests)
+  //   .where(eq(createGameRequests.createdGame, _gameID));
+
+  // const areAllJoinerReady_Promise = drizzleDb
+  //   .select({ isJoinerReady: joinGameRequests.isJoinerReady })
+  //   .from(joinGameRequests)
+  //   .where(eq(joinGameRequests.joinedGame, _gameID));
+
+  // const [isCreatorReadyArr, areAllJoinersReadyArr] = await Promise.all([
+  //   isCreatorReady_Promise,
+  //   areAllJoinerReady_Promise,
+  // ]);
+
+  // const isCreatorReady =
+  //   isCreatorReadyArr[0] && isCreatorReadyArr[0].isCreatorReady;
+  // const areAllJoinerReady = areAllJoinersReadyArr.every(
+  //   (joiner) => joiner.isJoinerReady
+  // );
+
+  // return false;
 }
 
 async function getGameIdentifiers(

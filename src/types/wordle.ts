@@ -85,7 +85,7 @@ type Start_Time = [{ start_time: number }];
 
 interface WordleScoreObject {
   user_word_arr: AttemptedWordChar[];
-  attemptedWord: string;
+  word: string;
 }
 
 export function isAttemptWordleObj(_obj: unknown): _obj is WordleScoreObject {
@@ -95,8 +95,8 @@ export function isAttemptWordleObj(_obj: unknown): _obj is WordleScoreObject {
     "user_word_arr" in _obj &&
     Array.isArray(_obj.user_word_arr) &&
     isWordArr(_obj.user_word_arr) &&
-    "attemptedWord" in _obj &&
-    typeof _obj.attemptedWord === "string"
+    "word" in _obj &&
+    typeof _obj.word === "string"
   );
 }
 

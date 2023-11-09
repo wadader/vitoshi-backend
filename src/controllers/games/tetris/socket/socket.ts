@@ -7,7 +7,6 @@ import {
   Tetris_Io,
   Tetris_Socket,
 } from "../../../../types/tetris_socket";
-import { DefaultEventsMap } from "socket.io/dist/typed-events";
 import { Server as httpServer } from "http";
 import { corsOptions } from "../../../../app";
 import { connection } from "../../../../database/database";
@@ -17,6 +16,7 @@ import {
   queueRotate,
   startGame,
 } from "../tetris";
+import { DefaultEventsMap } from "../../../../types/socket";
 
 export class Io {
   io: Tetris_Io;

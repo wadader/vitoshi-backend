@@ -5,6 +5,12 @@ import { areGameTypesDefined } from "./headToHead/gameTypes";
 import { drizzleDb } from "../database/database";
 import { areTraitCategoriesAndValuesDefined } from "./traits/traits";
 import { Encryption } from "../utils/Encryption";
+import structuredClone from "@ungap/structured-clone";
+
+if (!("structuredClone" in globalThis)) {
+  // @ts-ignore
+  globalThis.structuredClone = structuredClone;
+}
 
 let profiles: Profiles;
 let wordle: Wordle;
@@ -12,7 +18,9 @@ let encryptor: Encryption;
 
 async function init() {
   // this will automatically run needed migrations on the database
-  await migrate(drizzleDb, { migrationsFolder: "./src/drizzle/schema/configured" });
+  await migrate(drizzleDb, {
+    migrationsFolder: "./src/drizzle/schema/configured",
+  });
   try {
     console.log("completed migrations");
     areGameTypesDefined();

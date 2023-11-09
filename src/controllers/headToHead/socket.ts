@@ -7,7 +7,6 @@ import {
   HeadToHead_ServerToClientEvents,
   HeadToHeadPlayer,
 } from "../../types/headToHead_socket";
-import { DefaultEventsMap } from "socket.io/dist/typed-events";
 import { Server } from "socket.io";
 import { corsOptions } from "../../app";
 import { drizzleDb } from "../../database/database";
@@ -20,7 +19,6 @@ import {
   joinedGames,
 } from "../../drizzle/schema/schema";
 import {
-  getGameReqBy_GameId,
   getAllGameReqBy_JoinGameIdentifer,
   getJoinGameReqBy_JoinGameIdentifer,
 } from "../../model/headToHead/gameRequest";
@@ -34,7 +32,6 @@ export class HeadToHeadIo {
     this.io = new Server<
       HeadToHead_ClientToServerEvents,
       HeadToHead_ServerToClientEvents,
-      DefaultEventsMap,
       HeadToHead_SocketData
     >(express_Server, {
       cors: corsOptions,
@@ -119,15 +116,6 @@ export class HeadToHeadIo {
           gameRequestPromise,
           userJoinedGamePromise,
         ]);
-        // drizzleDb.query.createGameRequests.findFirst({
-        //   where: eq(gameRequests.joinGameIdentifier, gameIdentifier),
-        //   columns: {
-        //     isJoined: true,
-        //     createGameIdentifier: true,
-        //     joinedGame: true,
-        //     createdGame: true,
-        //   },
-        // });
 
         if (!gameRequest) return;
 
@@ -199,13 +187,6 @@ export class HeadToHeadIo {
                     joiner
                   );
             });
-
-            // socket.emit(
-            //   "headToHead:gameJoined-confirmed",
-            //   joinedGame.gameId,
-            //   creator,
-            //   joiner
-            // );
           } else
             console.error(
               `socket-unexpected error: could not get creator:${creator} or joiner:${joiner}`

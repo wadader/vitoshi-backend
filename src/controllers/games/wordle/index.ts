@@ -88,9 +88,9 @@ export async function validateWordle(
   { isValid: true; attemptAnswer: WordleGameStatus } | { isValid: false }
 > {
   try {
-    const { attemptedWord, user_word_arr } = _scoreObj;
+    const { word, user_word_arr } = _scoreObj;
 
-    if (!guessIsValid(attemptedWord)) {
+    if (!guessIsValid(word)) {
       res.status(400).send({ status: false, message: "Word Not In The List" });
       return { isValid: false };
     }
@@ -129,12 +129,12 @@ export async function attemptWord(
 ) {
   try {
     const user_word_arr = req.body.user_word_arr;
-    const attemptedWord = req.body.word as string;
+    const word = req.body.word as string;
     const wordleId = Number(req.body.wordleId);
 
     if (
       !user_word_arr ||
-      !attemptedWord ||
+      !word ||
       !wordleId ||
       !Number(wordleId) ||
       !Array.isArray(user_word_arr)
@@ -144,7 +144,7 @@ export async function attemptWord(
         .json({ message: "attempt body missing required elements" });
 
     const scoreObj: WordleScoreObject = {
-      attemptedWord,
+      word,
       user_word_arr,
     };
 
@@ -302,7 +302,7 @@ export async function playWord(
   try {
     const numberOfAttempts = attemptAnswer.attempts;
 
-    const { attemptedWord } = scoreObject;
+    const { word } = scoreObject;
 
     let update = await wordle.updateWordleRecord(
       wordleId,
@@ -314,12 +314,12 @@ export async function playWord(
       const responseArr = attemptAnswer.responseArr;
       if (responseArr) {
         const sanitizedResponseArr = await wordle.removeInWordDuplicates(
-          { wordleId, attemptedWord },
+          { wordleId, attemptedWord: word },
           responseArr
         );
 
         if (update.did_user_lose) {
-          res.status(200).send({
+          return res.status(200).send({
             did_user_lose: true,
             did_user_win: false,
             responseArr: sanitizedResponseArr,
@@ -330,7 +330,7 @@ export async function playWord(
           const normalizedScore = await wordle.getNormalizedScore(wordleId);
           const score =
             (normalizedScore && normalizedScore.toFixed(0)) || undefined;
-          res.status(200).send({
+          return res.status(200).send({
             did_user_lose: false,
             did_user_win: true,
             play_time: update.play_time,
@@ -340,7 +340,7 @@ export async function playWord(
           });
         }
 
-        res.status(200).send({
+        return res.status(200).send({
           did_user_lose: false,
           did_user_win: false,
           responseArr: sanitizedResponseArr,

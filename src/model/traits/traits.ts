@@ -1,8 +1,7 @@
 import { eq } from "drizzle-orm";
 import { drizzleDb } from "../../database/database";
-import { gameTypes, traitValues, traits } from "../../drizzle/schema/schema";
+import {  traitValues, traits } from "../../drizzle/schema/schema";
 
-import { GameType } from "../../types/headToHead";
 import { valuesToCategory } from "./traitValues";
 
 export async function areTraitCategoriesAndValuesDefined() {

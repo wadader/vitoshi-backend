@@ -12,7 +12,6 @@ import { profileRouter } from "./routes/profile_route";
 import { headToHeadRouter } from "./routes/headToHead_route";
 import { HeadToHeadIo } from "./controllers/headToHead/socket";
 
-
 //port number should be between 49152 & 65535
 //https://stackoverflow.com/questions/44079039/run-node-js-on-cpanel-hosting-server
 // const PORT = env_Vars.App.BACKEND_PORT;
@@ -32,8 +31,8 @@ app.use("/public", serveImagesMw);
 
 export const corsOptions: cors.CorsOptions = {
   origin: [
+    `https://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
     `http://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
-    "https://localhost:5174",
   ],
   credentials: true,
 };

@@ -413,6 +413,10 @@ export async function getMatchingHeadToHeadGames(
       numberOfPlayers: createGameRequests.numberOfPlayers,
       isCreator: headToHead.isCreator,
       isJoiner: headToHead.isJoiner,
+      createGameIdentifier: createGameRequests.createGameIdentifier,
+      joinGameIdentifier: joinGameRequests.joinGameIdentifier,
+      creatorWallet: createGameRequests.creatorWallet,
+      joinerWallet: joinGameRequests.joinerWallet,
     })
     .from(gameTable)
     .innerJoin(headToHead, eq(headToHead.id, gameTable.headToHeadId))
@@ -449,6 +453,7 @@ export async function getGamePKFromDB(
       game = wordles;
       pkColumn = wordles.wordleId;
       headToHeadColumn = wordles.headToHeadId;
+      break;
     case "higherNumber":
       game = higherNumbers;
       pkColumn = higherNumbers.id;
@@ -460,10 +465,12 @@ export async function getGamePKFromDB(
       throw `getGamePKFromDB:${_gameType} not implemented yet`;
   }
 
-  const pkArr = await drizzleDb
+  const pkArrQuery = drizzleDb
     .select({ id: pkColumn })
     .from(game)
     .where(eq(headToHeadColumn, _headToHeadId));
+
+  const pkArr = await pkArrQuery;
 
   if (pkArr.length !== 1) throw getNotExactlyOneErrorStr("GamePK", pkArr);
 

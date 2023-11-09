@@ -443,7 +443,7 @@ export async function markPlayerAsReady(
 
     res.status(200).json({ isMarkReadySuccess: true, playerType });
 
-    if (await areAllPlayersReady(ids.createdGame_ID)) {
+    if (await areAllPlayersReady(gameId)) {
       const gameType = await getGameTypeFromGameId(gameId);
 
       const identifiers = await getGameIdentifiers(ids.createdGame_ID);
@@ -455,7 +455,6 @@ export async function markPlayerAsReady(
 
       headToHeadIo.io
         .to(createGameIdentifier)
-        // .to(joinGameIdentifier)
         .emit("headToHead:allPlayersReady-confirmed");
 
       joinGameIdentifiers.forEach((joinGameIdentifier) => {
@@ -474,7 +473,7 @@ export async function markPlayerAsReady(
             STARTING_COUNT,
             gameType
           ),
-        FIVE_SECONDS
+        FOUR_SECONDS
       );
     }
   } catch (e) {
@@ -524,33 +523,31 @@ async function startAndSignal(
   _joinGameIdentifiers: (string | null)[],
   _gameType: GameType
 ) {
-  console.log("startAndSignal");
-
-  const headToHeadId = await createHead2HeadGameAndReturnInsertDetails(
+  const createdGame = await createHead2HeadGameAndReturnInsertDetails(
     _createGameIdentifier,
     "creator",
     _gameType
   );
-  if (headToHeadId === null)
+  if (createdGame === null)
     throw `creating head to head game failed for:${_createGameIdentifier}`;
 
   headToHeadIo.io
     .to(_createGameIdentifier)
-    .emit("headToHead:game:active", headToHeadId);
+    .emit("headToHead:game:active", createdGame);
 
   _joinGameIdentifiers.forEach(async (singleJGIdentifier) => {
     if (singleJGIdentifier) {
-      const headToHeadId = await createHead2HeadGameAndReturnInsertDetails(
+      const createdGame = await createHead2HeadGameAndReturnInsertDetails(
         singleJGIdentifier,
         "joiner",
         _gameType
       );
-      if (headToHeadId === null)
+      if (createdGame === null)
         throw `creating head to head game failed for:${_createGameIdentifier}`;
 
       headToHeadIo.io
         .to(singleJGIdentifier)
-        .emit("headToHead:game:active", headToHeadId);
+        .emit("headToHead:game:active", createdGame);
     }
   });
 }
@@ -648,9 +645,11 @@ async function playMatchingGame(
       if (!gameObject)
         throw `playMatchingGame-errror:gameObject required for ${gameType}`;
       await playWord(_gameRecordId, scoreObject, gameObject, _res);
+      break;
     // case "minesweeper":
 
     default:
+      throw `playMatchingGame:${gameType} not implemented`;
   }
 }
 
@@ -783,8 +782,8 @@ function calculateWinningIndex(
 type WinningOrder = "highestScoreWins" | "fewestTurnsWins";
 
 const STARTING_COUNT = 5;
-const COUNTDOWN_DELAY_IN_MS = 3000;
-const FIVE_SECONDS = 5000;
+const COUNTDOWN_DELAY_IN_MS = 2000;
+const FOUR_SECONDS = 4000;
 
 // Error handler
 function sendErrorResponse(
@@ -890,9 +889,13 @@ async function checkAndDeclareIfWinner(
     numberOfPlayers === matchingGames.length &&
     matchingGames.every((record) => record.score !== null);
 
-  if (!haveAllPlayersPlayed) {
-    return res.status(200).json({ success: true, hasEveryonePlayed: false });
-  }
+  if (!haveAllPlayersPlayed) return;
+
+  matchingGames.forEach((_game) => {
+    const identifier = _game.createGameIdentifier ?? _game.joinGameIdentifier;
+    if (identifier)
+      headToHeadIo.io.to(identifier).emit("headToHead:matchingGames:completed");
+  });
 
   const winner = await completeGameAndGetWinner(
     matchingGames,
@@ -903,9 +906,19 @@ async function checkAndDeclareIfWinner(
     ? WinningPlayer.Creator
     : WinningPlayer.Joiner;
 
-  gameLock
-    .winGame(scGameID, winnerNumber)
-    .then((winTx) => console.log("winTx:", winTx));
+  const winnerWallet = winner.creatorWallet ?? winner.joinerWallet;
 
-  return res.status(200).json({ success: true, hasEveryonePlayed: true });
+  if (!winnerWallet) return;
+
+  gameLock.winGame(scGameID, winnerNumber).then((winTx) => {
+    matchingGames.forEach((_game) => {
+      const identifier = _game.createGameIdentifier ?? _game.joinGameIdentifier;
+      if (identifier)
+        headToHeadIo.io
+          .to(identifier)
+          .emit("headToHead:winner:finalized", winnerWallet, winTx.hash);
+    });
+
+    console.log("winTx:", winTx);
+  });
 }

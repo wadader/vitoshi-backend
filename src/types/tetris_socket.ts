@@ -1,4 +1,4 @@
-import { DefaultEventsMap } from "socket.io/dist/typed-events";
+import { DefaultEventsMap } from "./socket";
 import { Grid } from "./tetris";
 import { Server, Socket } from "socket.io";
 

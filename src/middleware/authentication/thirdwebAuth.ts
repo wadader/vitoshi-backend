@@ -1,7 +1,6 @@
 import { ThirdwebAuth } from "@thirdweb-dev/auth/express";
 import { PrivateKeyWallet } from "@thirdweb-dev/auth/evm";
 import { env_Vars } from "../../config/config";
-import { Login } from "../../model/login";
 import { profiles } from "../../model/init";
 import { image } from "../images/images";
 
