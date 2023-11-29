@@ -9,9 +9,17 @@ import {
   joinGameRequests,
   joinedGames,
   players,
+  winners,
   wordles,
 } from "../../drizzle/schema/schema";
-import { GameType, PlayerType, Tx } from "../../types/headToHead";
+import {
+  CreatedInTxDetails,
+  GameType,
+  HeadToHeadDetails,
+  MatchingGamesArr,
+  PlayerType,
+  Tx,
+} from "../../types/headToHead";
 import {
   getCreateGameRequest__ID_By_GameId,
   insertGameInTx,
@@ -20,67 +28,6 @@ import { getNotExactlyOneErrorStr } from "../higerNumber.ts/higerNumber";
 import { alias } from "drizzle-orm/mysql-core";
 import { ActiveGame } from "../../types/headToHead_socket";
 import { env_Vars } from "../../config/config";
-
-// async function insertHeadToHeadAndGetInsertedId(
-//   _gameIdentifier: string,
-//   _playerType: PlayerType
-// ): Promise<number> {
-//   try {
-//     if (_playerType === "creator") {
-//       const createGameRequest_ID = await getCreateGameRequest_ID_By_Identifier(
-//         _gameIdentifier
-//       );
-//       if (createGameRequest_ID === null)
-//         throw "game request does not exist yet";
-
-//       await drizzleDb.insert(headToHeadRecords).values({
-//         isHeadToHead: true,
-//         isCreator: true,
-//         isJoiner: false,
-//         createGameRequestId: createGameRequest_ID,
-//       });
-
-//       const insertedArr = await drizzleDb
-//         .select({ insertedId: headToHeadRecords.id })
-//         .from(headToHeadRecords)
-//         .where(eq(headToHeadRecords.createGameRequestId, createGameRequest_ID));
-
-//       if (insertedArr.length !== 1) {
-//         console.error(insertedArr);
-//         throw `creator not inserted correctly`;
-//       }
-//       return insertedArr[0].insertedId;
-//     } else {
-//       const joinedGameRequestIDArr = await drizzleDb
-//         .select({ joinGameRequest_Id: joinGameRequests.id })
-//         .from(joinGameRequests)
-//         .where(eq(joinGameRequests.joinGameIdentifier, _gameIdentifier));
-
-//       if (joinedGameRequestIDArr.length !== 1)
-//         throw "join game request does not exist yet";
-
-//       const joinGameRequestId = joinedGameRequestIDArr[0].joinGameRequest_Id;
-
-//       await drizzleDb.insert(headToHeadRecords).values({
-//         isHeadToHead: true,
-//         isCreator: false,
-//         isJoiner: true,
-//         joinGameRequestId: joinGameRequestId,
-//       });
-
-//       const insertedArr = await drizzleDb
-//         .select({ insertedId: headToHeadRecords.id })
-//         .from(headToHeadRecords)
-//         .where(eq(headToHeadRecords.joinGameRequestId, joinGameRequestId));
-
-//       if (insertedArr.length !== 1) throw "not inserted correctly";
-//       return insertedArr[0].insertedId;
-//     }
-//   } catch (e) {
-//     console.error("insertHeadToHeadAndGetInsertedId-error:", e);
-//     throw e;
-//   }
-// }
 
 export async function isHeadToHeadInserted(
   _gameID: number,
@@ -135,12 +82,13 @@ export async function isHeadToHeadInserted(
 }
 
 // this creates both the head to head game, and the head to head record
-export async function createHead2HeadGameAndReturnInsertDetails(
+export async function createGamePairAndReturnDetails(
   _gameIdentifier: string,
   _playerType: PlayerType,
-  _gameType: GameType
+  _gameType: GameType,
+  _gameID: number
 ): Promise<ActiveGame | null> {
-  const headToHeadId = await drizzleDb.transaction(async (tx) => {
+  const createdPairDetails = await drizzleDb.transaction(async (tx) => {
     const headToHeadIdObj = await createHeadToHeadInTx(
       _gameIdentifier,
       _playerType,
@@ -160,19 +108,31 @@ export async function createHead2HeadGameAndReturnInsertDetails(
       return null;
     }
 
-    await insertGameInTx(_gameType, headToHeadId, playerId, tx);
+    const createdDetails = await insertGameInTx(
+      _gameType,
+      headToHeadId,
+      playerId,
+      _gameID,
+      tx
+    );
 
-    return headToHeadId;
+    return { headToHeadId, createdDetails };
   });
 
-  if (headToHeadId === null) return null;
+  if (createdPairDetails === null) return null;
   let createdGameDetails = null;
 
-  if (_gameType === "wordle")
-    createdGameDetails = {
-      gameTimeInSeconds: env_Vars.Game.WORDLE_GAMETIME_SECONDS,
-      status: true,
-    } as const;
+  const { headToHeadId, createdDetails } = createdPairDetails;
+
+  if (_gameType === "wordle") {
+    if (createdDetails) {
+      createdGameDetails = {
+        gameTimeInSeconds: env_Vars.Game.WORDLE_GAMETIME_SECONDS,
+        status: true,
+        startTime: createdDetails.startTime,
+      } as const;
+    } else throw `wordle but createdDetails not available`;
+  }
   return {
     headToHeadId,
     createdGameDetails,
@@ -377,7 +337,10 @@ export async function getMatchingHeadToHeadGames(
   pkColumn: typeof higherNumbers.id | typeof wordles.wordleId,
   scoreCol:
     | typeof higherNumbers.submittedNumber
-    | typeof wordles.normalizedScore
+    | typeof wordles.normalizedScore,
+  isGameCompleteCol:
+    | typeof wordles.isWordleComplete
+    | typeof higherNumbers.isHigherNumberComplete
 ) {
   // TODO you might be able to replace the separate database calls with one query; if the subquery I tried at the oither place worked. Can implement here.
 
@@ -409,6 +372,7 @@ export async function getMatchingHeadToHeadGames(
   const matchingGames = await drizzleDb
     .select({
       score: scoreCol,
+      isGameComplete: isGameCompleteCol,
       headToHeadId: headToHead.id,
       numberOfPlayers: createGameRequests.numberOfPlayers,
       isCreator: headToHead.isCreator,
@@ -433,6 +397,126 @@ export async function getMatchingHeadToHeadGames(
     .where(or(eq(createdGames.gameId, gameId), eq(joinedGames.gameId, gameId)));
   return matchingGames;
 }
+
+export async function completeGameAndGetWinner(
+  _matchingGames: MatchingGamesArr,
+  _gameType: GameType
+): Promise<
+  { winningGame: MatchingGamesArr[number]; isTied: false } | { isTied: true }
+> {
+  let winningOrder: WinningOrder;
+
+  switch (_gameType) {
+    case "higherNumber":
+      winningOrder = "highestScoreWins";
+      break;
+
+    case "wordle":
+      winningOrder = "highestScoreWins";
+      break;
+
+    default:
+      throw `${_gameType} not implemented yet`;
+  }
+
+  const winnerObject = calculateWinner(_matchingGames, winningOrder);
+
+  // all head to heads will lead to the same createGameReq
+  const headToHeadId = _matchingGames[0].headToHeadId;
+
+  const createdGameRequestIdArr = await drizzleDb
+    .select({
+      createGameReqId: headToHead.createGameRequestId,
+      joinGameCreateGameReqId: joinGameRequests.createGameRequestId,
+    })
+    .from(headToHead)
+    .leftJoin(
+      createGameRequests,
+      eq(createGameRequests.id, headToHead.createGameRequestId)
+    )
+    .leftJoin(
+      joinGameRequests,
+      eq(joinGameRequests.id, headToHead.joinGameRequestId)
+    )
+    .where(eq(headToHead.id, headToHeadId));
+
+  const createdGameReqId =
+    createdGameRequestIdArr[0].createGameReqId ??
+    createdGameRequestIdArr[0].joinGameCreateGameReqId;
+
+  if (createdGameReqId == null) throw "invalid winner";
+
+  const isGameTied = !winnerObject.isWinner;
+
+  await drizzleDb
+    .update(createGameRequests)
+    .set({ isGameCompleted: true, isGameTied })
+    .where(eq(createGameRequests.id, createdGameReqId));
+
+  if (winnerObject.isWinner) {
+    const winnerHeadToHeadId =
+      _matchingGames[winnerObject.winningIndex].headToHeadId;
+    await drizzleDb.insert(winners).values({ winningGame: winnerHeadToHeadId });
+    return {
+      winningGame: _matchingGames[winnerObject.winningIndex],
+      isTied: false,
+    };
+  } else {
+    const createGameReqId = await drizzleDb
+      .selectDistinct({ createGameReqId: createGameRequests.id })
+      .from(createGameRequests)
+      .innerJoin(
+        headToHead,
+        eq(headToHead.createGameRequestId, createGameRequests.id)
+      )
+      .where(eq(headToHead.id, headToHeadId));
+
+    if (createGameReqId.length !== 1)
+      throw getNotExactlyOneErrorStr("createGameRequest", createGameReqId);
+
+    const gameReqId = createGameReqId[0].createGameReqId;
+
+    const updateResult = await drizzleDb
+      .update(createGameRequests)
+      .set({ isGameTied: true })
+      .where(eq(createGameRequests.id, gameReqId));
+
+    return { isTied: true };
+  }
+}
+
+function calculateWinner(
+  _matchingGames: MatchingGamesArr,
+  _winningOrder: WinningOrder
+): { isWinner: true; winningIndex: number } | { isWinner: false } {
+  let winnerIndex: number | undefined;
+
+  // Define a comparator based on the winning order
+  const isBetterScore =
+    _winningOrder === "highestScoreWins"
+      ? (current: number, extreme: number) => current > extreme
+      : (current: number, extreme: number) => current < extreme;
+
+  const extremeValueInital =
+    _winningOrder === "highestScoreWins" ? -Infinity : Infinity;
+
+  let extremeValue = extremeValueInital;
+
+  _matchingGames.forEach((item, index) => {
+    let score = item.score ?? extremeValueInital;
+
+    if (isBetterScore(score, extremeValue)) {
+      extremeValue = score;
+      winnerIndex = index;
+    }
+  });
+
+  if (winnerIndex === undefined) return { isWinner: false };
+
+  return { isWinner: true, winningIndex: winnerIndex };
+}
+
+type WinningOrder = "highestScoreWins" | "fewestTurnsWins";
 
 //! this DOES NOT get the gameID, which corresponods to the gameID on the contract
 // * This gets the primary key from the matching table of that game.

@@ -5,6 +5,7 @@ import { env_Vars, error500Message } from "../../config/config";
 import { drizzleDb } from "../../database/database";
 import {
   CreateGameRequestResponse,
+  DetailsForWinner,
   GameDetails,
   GameType,
   HeadToHeadDetails,
@@ -12,7 +13,8 @@ import {
   MatchingGamesArr,
   PlayerType,
   ValidationResults,
-  WinningPlayer,
+  WinnerObj,
+  WinStatus,
   isCreateGameRequestBody,
   isGameType,
   isHash,
@@ -39,6 +41,7 @@ import {
   getCreateGameRequest__ID_By_GameId as getCreateGameRequestID_By_GameId,
   getGameReqBy_GameId,
   getGameTypeFromGameId,
+  getGamesAwaitingJoiner,
 } from "../../model/headToHead/gameRequest";
 
 import { headToHeadIo } from "../../app";
@@ -64,19 +67,20 @@ import {
 
 import { eq } from "drizzle-orm";
 import {
-  createHead2HeadGameAndReturnInsertDetails,
+  createGamePairAndReturnDetails,
   fetchHeadToHeadDetails,
   getMatchingHeadToHeadGames,
   getGamePKFromDB,
+  completeGameAndGetWinner,
 } from "../../model/headToHead/headToHead";
 import { isHigherNumberScoreObject } from "../../types/higherNumber";
 import {
   playHigherNumber,
   validateHigherNumber,
 } from "../games/higherNumber/higherNumber";
-import { higherNumber } from "../../model/higerNumber.ts/higerNumber";
 import { WordleGameStatus, isAttemptWordleObj } from "../../types/wordle";
 import { playWord, validateWordle } from "../games/wordle";
+import { wordle } from "../../model/init";
 
 class GameLock {
   constructor() {
@@ -107,11 +111,18 @@ class GameLock {
 
           const gameId = _gameId.toNumber();
 
-          const createdGame = await this.gameLockContract.Games(gameId);
+          const createdGameOnBlockchain = await this.gameLockContract.Games(
+            gameId
+          );
 
           await drizzleDb.insert(createdGames).values({
             hash: gameCreatedEvent.transactionHash,
             creatorWallet: _creator,
+            creatorNftContract:
+              createdGameOnBlockchain.creatorStake.nft_contract,
+            joinerNftContract: createdGameOnBlockchain.joinerStake.nft_contract,
+            creatorNftId:
+              createdGameOnBlockchain.creatorStake.nft_id.toNumber(),
             gameId: gameId,
           });
 
@@ -130,23 +141,25 @@ class GameLock {
 
           if (
             isWalletAddress(_creator) &&
-            isWalletAddress(createdGame.creator.nft_contract) &&
-            isWalletAddress(createdGame.joiner.nft_contract)
+            isWalletAddress(
+              createdGameOnBlockchain.creatorStake.nft_contract
+            ) &&
+            isWalletAddress(createdGameOnBlockchain.joinerStake.nft_contract)
           ) {
             let creator: HeadToHeadPlayer = {
               address: _creator,
-              nftContract: createdGame.creator.nft_contract,
-              nftId: createdGame.creator.nft_id.toNumber(),
+              nftContract: createdGameOnBlockchain.creatorStake.nft_contract,
+              nftId: createdGameOnBlockchain.creatorStake.nft_id.toNumber(),
             };
 
             let joinerContract = {
-              nftContract: createdGame.joiner.nft_contract,
+              nftContract: createdGameOnBlockchain.joinerStake.nft_contract,
             };
 
             headToHeadIo.io
               .to(gameReq.createGameIdentifier)
               .emit(
-                "headToHead:smartContract:gameCreated-confirmed",
+                "headToHead:request:createGame-confirmedOnSmartContract",
                 gameId,
                 creator,
                 joinerContract
@@ -187,6 +200,7 @@ class GameLock {
             hash: txHash,
             joinerWallet: _joiner,
             gameId: gameId,
+            joinerNftId: joinedGame.joinerStake.nft_id.toNumber(),
             playerNumber: PLAYER_NUMBER_FOR_THIS_JOINER,
           });
 
@@ -203,19 +217,19 @@ class GameLock {
           if (gameReq === undefined) throw "game request not created yet";
 
           if (
-            isWalletAddress(joinedGame.creator.nft_contract) &&
-            isWalletAddress(joinedGame.joiner.nft_contract)
+            isWalletAddress(joinedGame.creatorStake.nft_contract) &&
+            isWalletAddress(joinedGame.joinerStake.nft_contract)
           ) {
             const creator = getHeadToHeadPlayer(
-              joinedGame.creator.staker,
-              joinedGame.creator.nft_contract,
-              joinedGame.creator.nft_id.toNumber()
+              joinedGame.creatorStake.staker,
+              joinedGame.creatorStake.nft_contract,
+              joinedGame.creatorStake.nft_id.toNumber()
             );
 
             const joiner = getHeadToHeadPlayer(
-              joinedGame.joiner.staker,
-              joinedGame.joiner.nft_contract,
-              joinedGame.joiner.nft_id.toNumber()
+              joinedGame.joinerStake.staker,
+              joinedGame.joinerStake.nft_contract,
+              joinedGame.joinerStake.nft_id.toNumber()
             );
 
             // if (gameReq.join_game_requests.length === NUMBER_OF_PLAYERS - 1)
@@ -237,7 +251,7 @@ class GameLock {
               headToHeadIo.io
                 .to(create_game_requests.createGameIdentifier)
                 .emit(
-                  "headToHead:smartContract:gameJoined-confirmed",
+                  "headToHead:request:joinGame-confirmedOnSmartContract",
                   gameId,
                   creator,
                   joiner
@@ -248,7 +262,7 @@ class GameLock {
                   headToHeadIo.io
                     .to(joinGameReq.joinGameIdentifier)
                     .emit(
-                      "headToHead:smartContract:gameJoined-confirmed",
+                      "headToHead:request:joinGame-confirmedOnSmartContract",
                       gameId,
                       creator,
                       joiner
@@ -266,7 +280,7 @@ class GameLock {
   public gameLockContract: GameLock_contract;
   public provider: ethers.providers.JsonRpcProvider;
 
-  public winGame = async (_gameId: number, _winner: WinningPlayer) => {
+  public completeGame = async (_gameId: number, _winner: WinStatus) => {
     const ownerProvider = new Wallet(
       env_Vars.GameLock.OWNER_KEY,
       this.provider
@@ -276,7 +290,7 @@ class GameLock {
       ownerProvider
     );
 
-    return await ownerGameLock.winGame(_gameId, _winner);
+    return await ownerGameLock.completeGame(_gameId, _winner);
   };
 }
 
@@ -412,10 +426,10 @@ export async function markPlayerAsReady(
         .status(400)
         .json({ message: "mark player request incomplete/invalid" });
 
-    const { gameId, playerType } = markPlayerBody;
+    const { gameId: gameID, playerType } = markPlayerBody;
 
     const notAPlayerInGame = await isUserNot_a_PlayerInGame(
-      gameId,
+      gameID,
       playerType,
       req.body.userAddress,
       JOIN_PLAYER_NUMBER
@@ -425,7 +439,7 @@ export async function markPlayerAsReady(
       return res.status(401).json({ message: "user is not specified player" });
 
     const ids = await getCreatedAndJoined_ID_By_GameID(
-      gameId,
+      gameID,
       JOIN_PLAYER_NUMBER
     );
     if (!ids) {
@@ -443,8 +457,8 @@ export async function markPlayerAsReady(
 
     res.status(200).json({ isMarkReadySuccess: true, playerType });
 
-    if (await areAllPlayersReady(gameId)) {
-      const gameType = await getGameTypeFromGameId(gameId);
+    if (await areAllPlayersReady(gameID)) {
+      const gameType = await getGameTypeFromGameId(gameID);
 
       const identifiers = await getGameIdentifiers(ids.createdGame_ID);
 
@@ -455,13 +469,13 @@ export async function markPlayerAsReady(
 
       headToHeadIo.io
         .to(createGameIdentifier)
-        .emit("headToHead:allPlayersReady-confirmed");
+        .emit("headToHead:lobby:allPlayersReady-confirmed");
 
       joinGameIdentifiers.forEach((joinGameIdentifier) => {
         if (joinGameIdentifier)
           headToHeadIo.io
             .to(joinGameIdentifier)
-            .emit("headToHead:allPlayersReady-confirmed");
+            .emit("headToHead:lobby:allPlayersReady-confirmed");
       });
 
       setTimeout(
@@ -469,7 +483,7 @@ export async function markPlayerAsReady(
           countDownToGameStart(
             createGameIdentifier,
             joinGameIdentifiers,
-            gameId,
+            gameID,
             STARTING_COUNT,
             gameType
           ),
@@ -482,6 +496,71 @@ export async function markPlayerAsReady(
   }
 }
 
+export async function genericPlay(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const headToHeadValidation = await validateHeadToHeadAndGetDetails(
+      req.body,
+      res
+    );
+
+    //don't need to handle res as it being passed, and handled in validateHeadToHeadAndGetDetails
+    if (!headToHeadValidation.isValid) return;
+
+    const headToHeadDetails = headToHeadValidation.headToHeadDetails;
+    const gameSpecificDetails = headToHeadDetails.gameDetails;
+
+    const gamePk = await getGamePKFromDB(
+      headToHeadDetails.headToHeadRecordId,
+      gameSpecificDetails.gameType
+    );
+
+    const gameValidation = await validateMatchingGameAndGetGameObjects(
+      gamePk,
+      headToHeadDetails,
+      res
+    );
+
+    const detailsForWinner: DetailsForWinner = {
+      gameType: gameSpecificDetails.gameType,
+      gameID: headToHeadDetails.gameID,
+      numberOfPlayers: headToHeadDetails.numberOfPlayers,
+      headToHeadId: headToHeadDetails.headToHeadRecordId,
+    };
+
+    if (!gameValidation.isValid) return;
+
+    const gameObject = gameValidation.gameObject || null;
+
+    await playMatchingGame(headToHeadDetails, gamePk, res, gameObject);
+
+    checkAndDeclareIfWinner(gamePk, detailsForWinner);
+  } catch (e) {
+    console.error("genericPlay- error:", e);
+    res
+      .status(500)
+      .json({ status: false, message: "Could Not Continue. Try again later" });
+  }
+}
+
+export async function getToJoinGamesList(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  const gameType = String(req.query.gameType);
+
+  if (!isGameType(gameType))
+    return res.status(400).json({ message: "invalid game" });
+
+  const gamesAwaitingJoiner = await getGamesAwaitingJoiner(gameType);
+
+  return res.status(200).json(gamesAwaitingJoiner);
+}
+
 function countDownToGameStart(
   _createGameIdentifier: string,
   _joinGameIdentifiers: (string | null)[],
@@ -490,19 +569,24 @@ function countDownToGameStart(
   _gameType: GameType
 ) {
   if (_count === 0) {
-    startAndSignal(_createGameIdentifier, _joinGameIdentifiers, _gameType);
+    startAndSignal(
+      _createGameIdentifier,
+      _joinGameIdentifiers,
+      _gameType,
+      _gameID
+    );
     return;
   }
 
   headToHeadIo.io
     .to(_createGameIdentifier)
-    .emit("headToHead:countdown", _count);
+    .emit("headToHead:lobby:countdown", _count);
 
   _joinGameIdentifiers.forEach((joinGameIdentifier) => {
     if (joinGameIdentifier)
       headToHeadIo.io
         .to(joinGameIdentifier)
-        .emit("headToHead:countdown", _count);
+        .emit("headToHead:lobby:countdown", _count);
   });
 
   setTimeout(
@@ -521,33 +605,36 @@ function countDownToGameStart(
 async function startAndSignal(
   _createGameIdentifier: string,
   _joinGameIdentifiers: (string | null)[],
-  _gameType: GameType
+  _gameType: GameType,
+  _gameID: number
 ) {
-  const createdGame = await createHead2HeadGameAndReturnInsertDetails(
+  const createdGame = await createGamePairAndReturnDetails(
     _createGameIdentifier,
     "creator",
-    _gameType
+    _gameType,
+    _gameID
   );
   if (createdGame === null)
     throw `creating head to head game failed for:${_createGameIdentifier}`;
 
   headToHeadIo.io
     .to(_createGameIdentifier)
-    .emit("headToHead:game:active", createdGame);
+    .emit("headToHead:lobby:game-active", createdGame);
 
   _joinGameIdentifiers.forEach(async (singleJGIdentifier) => {
     if (singleJGIdentifier) {
-      const createdGame = await createHead2HeadGameAndReturnInsertDetails(
+      const joinedGame = await createGamePairAndReturnDetails(
         singleJGIdentifier,
         "joiner",
-        _gameType
+        _gameType,
+        _gameID
       );
-      if (createdGame === null)
-        throw `creating head to head game failed for:${_createGameIdentifier}`;
+      if (joinedGame === null)
+        throw `joining head to head game failed for:${_createGameIdentifier}`;
 
       headToHeadIo.io
         .to(singleJGIdentifier)
-        .emit("headToHead:game:active", createdGame);
+        .emit("headToHead:lobby:game-active", joinedGame);
     }
   });
 }
@@ -565,49 +652,6 @@ async function isUserNot_a_PlayerInGame(
   );
 
   return !matchingWalletAddress || matchingWalletAddress !== _userAddress;
-}
-
-export async function genericPlay(
-  req: Request,
-  res: Response,
-  next: NextFunction
-) {
-  try {
-    const headToHeadValidation = await validateHeadToHeadAndGetDetails(
-      req.body,
-      res
-    );
-
-    //don't need to handle res as it being passed, and handled in validateHeadToHeadAndGetDetails
-    if (!headToHeadValidation.isValid) return;
-
-    const headToHeadDetails = headToHeadValidation.details;
-    const gameSpecificDetails = headToHeadDetails.gameDetails;
-
-    const gamePk = await getGamePKFromDB(
-      headToHeadDetails.headToHeadRecordId,
-      gameSpecificDetails.gameType
-    );
-
-    const gameValidation = await validateMatchingGameAndGetGameObjects(
-      gamePk,
-      headToHeadDetails,
-      res
-    );
-
-    if (!gameValidation.isValid) return;
-
-    const gameObject = gameValidation.gameObject || null;
-
-    await playMatchingGame(headToHeadDetails, gamePk, res, gameObject);
-
-    checkAndDeclareIfWinner(gamePk, headToHeadDetails, res);
-  } catch (e) {
-    console.error("genericPlay- error:", e);
-    res
-      .status(500)
-      .json({ status: false, message: "Could Not Continue. Try again later" });
-  }
 }
 
 function validateAndReturnGameDetail(
@@ -662,18 +706,23 @@ async function getMatchingGamesForGameRecord(
   let scoreCol:
     | typeof wordles.normalizedScore
     | typeof higherNumbers.submittedNumber;
+  let isGameCompleteCol:
+    | typeof wordles.isWordleComplete
+    | typeof higherNumbers.isHigherNumberComplete;
 
   switch (_gameType) {
     case "higherNumber":
       gameTable = higherNumbers;
       pkCol = higherNumbers.id;
       scoreCol = higherNumbers.submittedNumber;
+      isGameCompleteCol = higherNumbers.isHigherNumberComplete;
       break;
 
     case "wordle":
       gameTable = wordles;
       pkCol = wordles.wordleId;
       scoreCol = wordles.normalizedScore;
+      isGameCompleteCol = wordles.isWordleComplete;
       break;
 
     default:
@@ -684,102 +733,14 @@ async function getMatchingGamesForGameRecord(
     _gameRecordId,
     gameTable,
     pkCol,
-    scoreCol
+    scoreCol,
+    isGameCompleteCol
   );
 
   if (!matchingGames)
     throw `getMatchingGamesForScGameId-error: no matching games for _gameRecordId:${_gameRecordId},gaemType:${_gameType}`;
   return matchingGames;
 }
-
-async function completeGameAndGetWinner(
-  _matchingGames: MatchingGamesArr,
-  _gameType: GameType
-): Promise<MatchingGamesArr[number]> {
-  let winningOrder: WinningOrder;
-
-  switch (_gameType) {
-    case "higherNumber":
-      winningOrder = "highestScoreWins";
-      break;
-
-    case "wordle":
-      winningOrder = "highestScoreWins";
-      break;
-
-    default:
-      throw `${_gameType} not implemented yet`;
-  }
-
-  const winningIndex = calculateWinningIndex(_matchingGames, winningOrder);
-
-  const winnerHeadToHeadId = _matchingGames[winningIndex].headToHeadId;
-
-  const createdGameRequestIdArr = await drizzleDb
-    .select({
-      createGameReqId: headToHead.createGameRequestId,
-      joinGameCreateGameReqId: joinGameRequests.createGameRequestId,
-    })
-    .from(headToHead)
-    .leftJoin(
-      createGameRequests,
-      eq(createGameRequests.id, headToHead.createGameRequestId)
-    )
-    .leftJoin(
-      joinGameRequests,
-      eq(joinGameRequests.id, headToHead.joinGameRequestId)
-    )
-    .where(eq(headToHead.id, winnerHeadToHeadId));
-
-  const createdGameReqId =
-    createdGameRequestIdArr[0].createGameReqId ??
-    createdGameRequestIdArr[0].joinGameCreateGameReqId;
-
-  if (createdGameReqId == null) throw "invalid winner";
-
-  await drizzleDb
-    .update(createGameRequests)
-    .set({ isGameCompleted: true })
-    .where(eq(createGameRequests.id, createdGameReqId));
-
-  await drizzleDb.insert(winners).values({ winningGame: winnerHeadToHeadId });
-
-  return _matchingGames[winningIndex];
-}
-
-function calculateWinningIndex(
-  _matchingGames: MatchingGamesArr,
-  _winningOrder: WinningOrder
-): number {
-  let winnerIndex: number | undefined;
-
-  // Define a comparator based on the winning order
-  const isBetterScore =
-    _winningOrder === "highestScoreWins"
-      ? (current: number, extreme: number) => current > extreme
-      : (current: number, extreme: number) => current < extreme;
-
-  // Initialize based on winning order
-  let extremeValue =
-    _winningOrder === "highestScoreWins" ? -Infinity : Infinity;
-
-  _matchingGames.forEach((item, index) => {
-    if (item.score === null)
-      throw `not all players have played-headToHeadId:${item.headToHeadId}`;
-
-    // Use the comparator inside the loop
-    if (isBetterScore(item.score, extremeValue)) {
-      extremeValue = item.score;
-      winnerIndex = index;
-    }
-  });
-
-  if (winnerIndex === undefined) throw "winner not found";
-
-  return winnerIndex;
-}
-
-type WinningOrder = "highestScoreWins" | "fewestTurnsWins";
 
 const STARTING_COUNT = 5;
 const COUNTDOWN_DELAY_IN_MS = 2000;
@@ -828,11 +789,11 @@ async function validateHeadToHeadAndGetDetails(
 
   return {
     isValid: true,
-    details: {
+    headToHeadDetails: {
       headToHeadRecordId,
       userAddress,
       numberOfPlayers,
-      scGameID,
+      gameID: scGameID,
       gameDetails: scoreObject,
     },
   };
@@ -873,52 +834,104 @@ async function validateMatchingGameAndGetGameObjects(
   }
 }
 
-async function checkAndDeclareIfWinner(
-  _gamePk: number,
-  _headToHeadDetails: HeadToHeadDetails,
-  res: Response
+export async function checkAndDeclareIfWinner(
+  gamePk: number,
+  detailsForWinner: DetailsForWinner
 ) {
-  const { gameDetails, numberOfPlayers, scGameID } = _headToHeadDetails;
+  const { gameType, numberOfPlayers, gameID, headToHeadId } = detailsForWinner;
 
-  const matchingGames = await getMatchingGamesForGameRecord(
-    _gamePk,
-    gameDetails.gameType
-  );
+  const matchingGames = await getMatchingGamesForGameRecord(gamePk, gameType);
 
-  const haveAllPlayersPlayed =
+  if (!haveAllPlayersPlayed(matchingGames, numberOfPlayers)) return;
+
+  notifyGamesCompleted(matchingGames);
+
+  const winner = await completeGameAndGetWinner(matchingGames, gameType);
+
+  console.log("winner:", winner);
+
+  if (winner.isTied) {
+    await declareDraw(gameID, matchingGames);
+  } else {
+    await declareWinner(gameID, winner, matchingGames, gameType);
+  }
+
+  cleanupAfterGameComplete(gameType, gameID);
+}
+
+function haveAllPlayersPlayed(
+  matchingGames: MatchingGamesArr,
+  numberOfPlayers: number
+) {
+  return (
     numberOfPlayers === matchingGames.length &&
-    matchingGames.every((record) => record.score !== null);
-
-  if (!haveAllPlayersPlayed) return;
-
-  matchingGames.forEach((_game) => {
-    const identifier = _game.createGameIdentifier ?? _game.joinGameIdentifier;
-    if (identifier)
-      headToHeadIo.io.to(identifier).emit("headToHead:matchingGames:completed");
-  });
-
-  const winner = await completeGameAndGetWinner(
-    matchingGames,
-    gameDetails.gameType
+    matchingGames.every((record) => record.isGameComplete)
   );
+}
 
-  const winnerNumber: WinningPlayer = winner.isCreator
-    ? WinningPlayer.Creator
-    : WinningPlayer.Joiner;
+function notifyGamesCompleted(matchingGames: MatchingGamesArr) {
+  matchingGames.forEach((game) => {
+    const identifier = game.createGameIdentifier ?? game.joinGameIdentifier;
+    if (identifier) {
+      headToHeadIo.io
+        .to(identifier)
+        .emit("headToHead:play:matchingGames-completed");
+    }
+  });
+}
 
-  const winnerWallet = winner.creatorWallet ?? winner.joinerWallet;
+async function declareDraw(gameID: number, matchingGames: MatchingGamesArr) {
+  try {
+    const drawTx = await gameLock.completeGame(gameID, WinStatus.Draw);
+    matchingGames.forEach((game) => {
+      const identifier = game.createGameIdentifier ?? game.joinGameIdentifier;
+      if (identifier) {
+        headToHeadIo.io
+          .to(identifier)
+          .emit("headToHead:play:completed-tied", drawTx.hash);
+      }
+    });
+    console.log("drawTx:", drawTx);
+  } catch (err) {
+    console.error("Error in declareDraw:", err);
+  }
+}
+
+async function declareWinner(
+  gameID: number,
+  winner: WinnerObj,
+  matchingGames: MatchingGamesArr,
+  _gameType: GameType
+) {
+  const { winningGame } = winner;
+  const winnerNumber = winningGame.isCreator
+    ? WinStatus.CreatorWin
+    : WinStatus.JoinerWin;
+  const winnerWallet = winningGame.creatorWallet ?? winningGame.joinerWallet;
 
   if (!winnerWallet) return;
 
-  gameLock.winGame(scGameID, winnerNumber).then((winTx) => {
-    matchingGames.forEach((_game) => {
-      const identifier = _game.createGameIdentifier ?? _game.joinGameIdentifier;
-      if (identifier)
+  try {
+    cleanupAfterGameComplete(_gameType, gameID);
+
+    const drawTx = await gameLock.completeGame(gameID, winnerNumber);
+    matchingGames.forEach((game) => {
+      const identifier = game.createGameIdentifier ?? game.joinGameIdentifier;
+      if (identifier) {
         headToHeadIo.io
           .to(identifier)
-          .emit("headToHead:winner:finalized", winnerWallet, winTx.hash);
+          .emit("headToHead:play:completed-winner", winnerWallet, drawTx.hash);
+      }
     });
+    console.log("winTx:", drawTx);
+  } catch (err) {
+    console.error("Error in declareWinner:", err);
+  }
+}
 
-    console.log("winTx:", winTx);
-  });
+function cleanupAfterGameComplete(_gameType: GameType, _gameId: number) {
+  switch (_gameType) {
+    case "wordle":
+      wordle.clearGameToWord(_gameId);
+  }
 }

@@ -13,43 +13,38 @@ import { ProfileRecordWithLocation } from "../../types/player";
 import { ResultSetHeader } from "mysql2";
 
 class Profiles {
-  constructor() {
-    function createPlayersTable() {
-      let createPlayersTablePromise = new Promise<void>(function (
-        resolve,
-        reject
-      ) {
-        const createPlayersTableQuery = `CREATE TABLE IF NOT EXISTS players (
-                    player_id INT AUTO_INCREMENT PRIMARY KEY,
-                    user_address char(42) NOT NULL,
-                    user_name varchar(22) NOT NULL,
-                    pfp_location varchar(255) NOT NULL,
-                    UNIQUE (user_address),
-                    UNIQUE (user_name),
-                    UNIQUE (pfp_location)
-                  )`;
-        connection.query(createPlayersTableQuery, async function (err, result) {
-          if (err) {
-            console.error(err, "error creating players table");
-            reject(err);
-          } else if (result) {
-            resolve();
-          }
-        });
+  async createPlayersTable() {
+    let createPlayersTablePromise = new Promise<void>(function (
+      resolve,
+      reject
+    ) {
+      const createPlayersTableQuery = `CREATE TABLE IF NOT EXISTS players (
+                  player_id INT AUTO_INCREMENT PRIMARY KEY,
+                  user_address char(42) NOT NULL,
+                  user_name varchar(22) NOT NULL,
+                  pfp_location varchar(255) NOT NULL,
+                  UNIQUE (user_address),
+                  UNIQUE (user_name),
+                  UNIQUE (pfp_location)
+                )`;
+      connection.query(createPlayersTableQuery, async function (err, result) {
+        if (err) {
+          console.error(err, "error creating players table");
+          reject(err);
+        } else if (result) {
+          resolve();
+        }
       });
+    });
 
-      createPlayersTablePromise
-        .then(() => {
-          console.log(
-            "constructed players class. This message will appear once"
-          );
-        })
-        .catch((e) => {
-          console.error("error constructing players");
-          throw e;
-        });
-    }
-    createPlayersTable();
+    createPlayersTablePromise
+      .then(() => {
+        console.log("constructed players class. This message will appear once");
+      })
+      .catch((e) => {
+        console.error("error constructing players");
+        throw e;
+      });
   }
 
   create = async (

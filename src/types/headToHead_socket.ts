@@ -1,36 +1,43 @@
 import { Server, Socket } from "socket.io";
-import { Hash, WalletAddress } from "./headToHead";
+import { WalletAddress } from "./headToHead";
 import { CreatedWordleDetails } from "./wordle";
 import { DefaultEventsMap } from "./socket";
 
-
 export interface HeadToHead_ClientToServerEvents {
-  "headToHead:gameCreated-request": (gameIdentifier: string) => void;
-  "headToHead:gameJoined-request": (gameIdentifier: string) => void;
+  "headToHead:request:createGame-request": (gameIdentifier: string) => void;
+  "headToHead:request:joinGame-request": (gameIdentifier: string) => void;
 }
 
 export interface HeadToHead_ServerToClientEvents {
-  "headToHead:smartContract:gameCreated-confirmed": (
+  // createGame Requests
+  "headToHead:request:createGame-invalid": () => void;
+  "headToHead:request:createGame-pending": () => void;
+  "headToHead:request:createGame-confirmedOnSmartContract": (
     gameId: number,
     creator: HeadToHeadPlayer,
     joiner: {
       nftContract: WalletAddress;
     }
   ) => void;
-  "headToHead:smartContract:gameJoined-confirmed": (
+
+  //joinGame Requests
+  "headToHead:request:joinGame-pending": () => void;
+  "headToHead:request:joinGame-invalid": () => void;
+  "headToHead:request:joinGame-confirmedOnSmartContract": (
     gameId: number,
     creator: HeadToHeadPlayer,
     joiner: HeadToHeadPlayer
   ) => void;
-  "headToHead:smartContract:gameCreated-pending": () => void;
-  "headToHead:smartContract:gameCreated-invalid": () => void;
-  "headToHead:smartContract:gameJoined-pending": () => void;
-  "headToHead:smartContract:gameJoined-invalid": () => void;
-  "headToHead:allPlayersReady-confirmed": () => void;
-  "headToHead:countdown": (_count: number) => void;
-  "headToHead:game:active": (gameDetails: ActiveGame) => void;
-  "headToHead:matchingGames:completed": () => void;
-  "headToHead:winner:finalized": (winner: string, tx: string) => void;
+
+  //lobby
+  "headToHead:lobby:allPlayersReady-confirmed": () => void;
+  "headToHead:lobby:countdown": (_count: number) => void;
+  "headToHead:lobby:game-active": (gameDetails: ActiveGame) => void;
+
+  //play
+  "headToHead:play:matchingGames-completed": () => void;
+  "headToHead:play:completed-winner": (winner: string, txHash: string) => void;
+  "headToHead:play:completed-tied": (txHash: string) => void;
 }
 
 export interface ActiveGame {

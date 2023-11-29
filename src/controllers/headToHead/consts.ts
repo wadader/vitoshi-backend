@@ -4,7 +4,7 @@ const GAME_LOCK = {
   SEPOLIA: {
     network: Network.ETH_SEPOLIA,
     networkId: 11155111,
-    address: "0x347c38bE95159CDF3cc8785Ec028558912ECfD48",
+    address: "0x31D8C73872e199783D688dd2f3320F3056312552",
   },
 } as const;
 

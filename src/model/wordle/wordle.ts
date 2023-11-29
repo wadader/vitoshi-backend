@@ -20,8 +20,10 @@ import {
 } from "../../types/wordle";
 import { wordles } from "../../drizzle/schema/schema";
 
-import { Tx } from "../../types/headToHead";
+import { DetailsForWinner, Tx } from "../../types/headToHead";
 import { getRandomWord } from "../../controllers/games/wordle/utils";
+import { checkAndDeclareIfWinner } from "../../controllers/headToHead/headToHead";
+import { NUMBER_OF_PLAYERS } from "../../controllers/headToHead/consts";
 
 const MAX_ATTEMPTS_ALLOWED = 6;
 
@@ -62,6 +64,7 @@ export class Wordle {
                                      ELSE 
                                         NULL
                                      END) STORED,
+          is_wordle_complete BOOLEAN NOT NULL DEFAULT false,                           
           head_to_head_id INT,
           FOREIGN KEY (player_id) REFERENCES players(player_id),
           FOREIGN KEY (head_to_head_id) REFERENCES head_to_head(id)
@@ -88,43 +91,69 @@ export class Wordle {
       });
   }
 
-  insertHeadToHeadInTx = async (
+  insertInTxAndGetDetails = async (
     _headToHeadId: number,
     _playerId: number,
+    _gameID: number,
     tx: Tx
-  ) => {
+  ): Promise<{ startTime: number }> => {
     try {
-      const randomWord = getRandomWord();
+      let wordForGameId: string;
+      const wordForGameIdObject = this.gameIdToWord.get(_gameID);
+
+      if (wordForGameIdObject) {
+        const { count, word } = wordForGameIdObject;
+        wordForGameId = word;
+        this.gameIdToWord.set(_gameID, { count: count + 1, word: word });
+      } else {
+        const randomWord = getRandomWord();
+        this.gameIdToWord.set(_gameID, { count: 1, word: randomWord });
+        wordForGameId = randomWord;
+      }
+
+      const startTime = Date.now();
 
       const result = await tx.insert(wordles).values({
         playerId: _playerId,
         headToHeadId: _headToHeadId,
-        word: randomWord,
+        word: wordForGameId,
         attempts: 0,
         isWordleRunning: true,
-        startTime: Date.now(),
+        startTime,
       });
 
       const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
 
-      setTimeout(() => {
-        this.abandonWordle(result[0].insertId);
+      const detailsForWinner: DetailsForWinner = {
+        gameType: "wordle",
+        gameID: _gameID,
+        numberOfPlayers: NUMBER_OF_PLAYERS,
+        headToHeadId: _headToHeadId,
+      };
+
+      setTimeout(async () => {
+        await this.abandonWordle(result[0].insertId);
+        checkAndDeclareIfWinner(result[0].insertId, detailsForWinner);
       }, Number(gameTimeInSeconds) * 1000);
+
+      return { startTime };
     } catch (e) {
       console.error("Wordles-insertHeadToHead-error:", e);
       throw e;
     }
   };
 
-  createAndGetId(
+  async createAndGetDetails(
     userAddress: string,
     word: string
-  ): Promise<{ createdWordleId: number }> {
-    return new Promise((resolve, reject) => {
+  ): Promise<{ createdWordleId: number; startTime: number }> {
+    const startTime = Date.now();
+
+    const insertPromise = new Promise<number>((resolve, reject) => {
       // Single query to insert a wordle record using a subquery to fetch player_id
       connection.query(
         "INSERT INTO wordles (word, player_id, is_wordle_running, has_user_won, attempts, start_time) VALUES (?, (SELECT player_id FROM players WHERE user_address = ? LIMIT 1), true, false, 0, ?)",
-        [word, userAddress, Date.now()],
+        [word, userAddress, startTime],
         (error, results) => {
           if (error) {
             if (error.message === profileNotFoundSqlMessage) {
@@ -133,11 +162,17 @@ export class Wordle {
             reject(error);
           } else {
             let res = results as ResultSetHeader;
-            resolve({ createdWordleId: res.insertId });
+            resolve(res.insertId);
           }
         }
       );
     });
+
+    const createdWordleId = await insertPromise;
+    return {
+      createdWordleId,
+      startTime,
+    };
   }
 
   async checkGameStatus(
@@ -272,6 +307,7 @@ export class Wordle {
       const start_time = await this.getStartTime(wordleId);
       const end_time = has_user_won ? Date.now() : undefined;
       const play_time = end_time ? end_time - start_time : undefined;
+
       const updateQuery = `
       UPDATE
         wordles
@@ -280,14 +316,15 @@ export class Wordle {
         attempts = attempts + 1, 
         has_user_won = ?, 
         end_time = ?, 
-        play_time = ?
+        play_time = ?,
+        is_wordle_complete = ?
       WHERE
         wordle_id = ?`;
 
       const did_user_lose =
         !has_user_won && attempts + 1 === MAX_ATTEMPTS_ALLOWED;
 
-      const shouldWorldeRun = !(has_user_won || did_user_lose);
+      const isWordleComplete = has_user_won || did_user_lose;
 
       return new Promise<{
         updateSuccessful: true;
@@ -296,7 +333,14 @@ export class Wordle {
       }>((resolve, reject) => {
         connection.query(
           updateQuery,
-          [shouldWorldeRun, has_user_won, end_time, play_time, wordleId],
+          [
+            !isWordleComplete,
+            has_user_won,
+            end_time,
+            play_time,
+            isWordleComplete,
+            wordleId,
+          ],
           (error, _results, _fields) => {
             if (error) {
               reject(error);
@@ -659,7 +703,7 @@ export class Wordle {
     UPDATE
       wordles
     SET
-      is_wordle_running = false, attempts = 1000
+      is_wordle_running = false, attempts = 1000,is_wordle_complete = true
     WHERE
      wordle_id = ?`;
 
@@ -680,6 +724,10 @@ export class Wordle {
       console.error("abandonWordle-e:", e);
     }
   }
+
+  clearGameToWord = (_gameId: number) => {
+    this.gameIdToWord.delete(_gameId);
+  };
 
   protected async getIsWordleRunningPromise(wordleId: number) {
     const getIsWordleRunningPromise = new Promise<boolean>(function (
@@ -813,6 +861,8 @@ export class Wordle {
       is_in_word,
     };
   }
+
+  protected gameIdToWord = new Map<number, { count: number; word: string }>();
 
   protected completedGames_SqlString = `SELECT
         w.play_time, 

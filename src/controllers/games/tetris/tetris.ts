@@ -3,7 +3,7 @@ import { Request, Response } from "express";
 import { NoGameForContestant } from "../../../types/error";
 import { Tetris } from "../../../model/tetris/tetris";
 import { Grid } from "../../../types/tetris";
-import { Tetris_Io, Tetris_Socket } from "../../../types/tetris_socket";
+import { Tetris_Server, Tetris_Socket } from "../../../types/tetris_socket";
 
 const GRID_WIDTH = 10;
 const GRID_HEIGHT = 20;

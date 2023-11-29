@@ -4,7 +4,7 @@ import {
   Tetris_ServerToClientEvents,
   Tetris_SocketData,
   SocketUser,
-  Tetris_Io,
+  Tetris_Server,
   Tetris_Socket,
 } from "../../../../types/tetris_socket";
 import { Server as httpServer } from "http";
@@ -17,9 +17,10 @@ import {
   startGame,
 } from "../tetris";
 import { DefaultEventsMap } from "../../../../types/socket";
+import { ExtendedError } from "socket.io/dist/namespace";
 
-export class Io {
-  io: Tetris_Io;
+class TetrisIo {
+  io: Tetris_Server;
   constructor(express_Server: httpServer) {
     console.log("constructing io: this messsage should only appear once");
     this.io = new Server<
@@ -66,76 +67,80 @@ export class Io {
       registerSocketTetrisHandlers(socket);
     };
 
-    this.io.use(async (socket, socketNext) => {
-      try {
-        if (!socket.handshake || !socket.handshake.auth) {
-          const authErr = new Error("Socket handshake or auth missing");
-          return socketNext(authErr);
-        }
-
-        const gameIdentifierBuffer = socket.handshake.auth.gameIdentifier;
-        const createdTetrisGameId = socket.handshake.auth.gameId;
-
-        if (
-          gameIdentifierBuffer === undefined ||
-          createdTetrisGameId === undefined
-        ) {
-          const authErr = new Error("auth incomplete");
-          return socketNext(authErr);
-        }
-
-        let game_identifier: Buffer;
-
-        try {
-          game_identifier = Buffer.from(gameIdentifierBuffer.data);
-        } catch (err) {
-          console.error(
-            err,
-            "error creating Buffer from gameIdentifierBuffer.data"
-          );
-          const authErr = new Error("Buffer creation error");
-          return socketNext(authErr);
-        }
-
-        const getUserForGame = new Promise<SocketUser>(function (
-          resolve,
-          reject
-        ) {
-          connection.query(
-            `SELECT
-                  user_address,contestant
-              FROM
-                tetris_game
-              WHERE
-                  game_identifier = ? AND game_id = ?`,
-            [game_identifier, createdTetrisGameId],
-            function (error, results, fields) {
-              if (error) {
-                console.error("error-1:", error);
-                return reject(error);
-              } else {
-                const resultsTyped = results as SocketUser;
-                resolve(resultsTyped);
-              }
-            }
-          );
-        });
-
-        const UserDetailsArr = await getUserForGame;
-
-        const userDetails = UserDetailsArr.length && UserDetailsArr[0];
-        if (!userDetails) return socketNext(new Error("User not verified"));
-
-        socket.data.createdTetrisGameId = createdTetrisGameId;
-
-        socketNext();
-      } catch (err) {
-        console.error(err, "authorizing socket error");
-        const authErr = new Error("authorizing socket error");
-        socketNext(authErr);
-      }
-    });
+    this.io.use(tetrisSocketAuth);
 
     this.io.on("connection", onConnection);
+  }
+}
+
+// export {TetrisIO}
+
+async function tetrisSocketAuth(
+  socket: Tetris_Socket,
+  socketNext: (_err?: ExtendedError | undefined) => void
+) {
+  try {
+    if (!socket.handshake || !socket.handshake.auth) {
+      const authErr = new Error("Socket handshake or auth missing");
+      return socketNext(authErr);
+    }
+
+    const gameIdentifierBuffer = socket.handshake.auth.gameIdentifier;
+    const createdTetrisGameId = socket.handshake.auth.gameId;
+
+    if (
+      gameIdentifierBuffer === undefined ||
+      createdTetrisGameId === undefined
+    ) {
+      const authErr = new Error("auth incomplete");
+      return socketNext(authErr);
+    }
+
+    let game_identifier: Buffer;
+
+    try {
+      game_identifier = Buffer.from(gameIdentifierBuffer.data);
+    } catch (err) {
+      console.error(
+        err,
+        "error creating Buffer from gameIdentifierBuffer.data"
+      );
+      const authErr = new Error("Buffer creation error");
+      return socketNext(authErr);
+    }
+
+    const getUserForGame = new Promise<SocketUser>(function (resolve, reject) {
+      connection.query(
+        `SELECT
+                user_address,contestant
+            FROM
+              tetris_game
+            WHERE
+                game_identifier = ? AND game_id = ?`,
+        [game_identifier, createdTetrisGameId],
+        function (error, results, fields) {
+          if (error) {
+            console.error("error-1:", error);
+            return reject(error);
+          } else {
+            const resultsTyped = results as SocketUser;
+            resolve(resultsTyped);
+          }
+        }
+      );
+    });
+
+    const UserDetailsArr = await getUserForGame;
+
+    const userDetails = UserDetailsArr.length && UserDetailsArr[0];
+    if (!userDetails) return socketNext(new Error("User not verified"));
+
+    socket.data.createdTetrisGameId = createdTetrisGameId;
+
+    socketNext();
+  } catch (err) {
+    console.error(err, "authorizing socket error");
+    const authErr = new Error("authorizing socket error");
+    socketNext(authErr);
   }
 }

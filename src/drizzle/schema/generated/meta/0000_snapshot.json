@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "4a0f4ec3-78d7-4ea9-bc0a-f6b9f41d2cb7",
+  "id": "1f558f54-3bca-41c8-a770-1d80752cc72a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "contestant_traits": {
@@ -1103,6 +1103,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "is_wordle_complete": {
+          "name": "is_wordle_complete",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {

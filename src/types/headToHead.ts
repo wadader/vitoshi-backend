@@ -5,8 +5,8 @@ import {
   MySql2QueryResultHKT,
 } from "drizzle-orm/mysql2";
 import { ExtractTablesWithRelations } from "drizzle-orm";
-import { HigherNumberDetails, HigherNumberScoreObject } from "./higherNumber";
-import { WordleGameDetails, WordleScoreObject } from "./wordle";
+import { HigherNumberDetails } from "./higherNumber";
+import { WordleCreatedInTxDetails, WordleGameDetails } from "./wordle";
 
 type Hash = `0x${string & { length: 64 }}`;
 type WalletAddress = `0x${string & { length: 40 }}`;
@@ -134,10 +134,11 @@ type Tx = MySqlTransaction<
 
 ("../");
 
-enum WinningPlayer {
-  None = 0,
-  Creator = 1,
-  Joiner = 2,
+enum WinStatus {
+  None,
+  CreatorWin,
+  JoinerWin,
+  Draw,
 }
 
 /// head to head play request types
@@ -162,15 +163,34 @@ function isHeadToHeadPlayRequest(_obj: unknown): _obj is HeadToHeadPlayRequest {
 }
 
 type MatchingGamesArr = {
+  score: number | null;
+  isGameComplete: boolean;
+  headToHeadId: number;
+  numberOfPlayers: number | null;
   isCreator: boolean;
   isJoiner: boolean;
-  score: number | null;
-  headToHeadId: number;
-  joinGameIdentifier: string | null;
   createGameIdentifier: string | null;
+  joinGameIdentifier: string | null;
   creatorWallet: string | null;
   joinerWallet: string | null;
 }[];
+
+interface WinnerObj {
+  winningGame: MatchingGamesArr[number];
+  isTied: false;
+}
+
+interface DrawObj {
+  isTied: true;
+}
+
+interface HeadToHeadScores {
+  address: string;
+  profileName: string;
+  score: number;
+}
+
+type GameCompleteObj = WinnerObj | DrawObj;
 
 type ValidationResults = inValidHeadToHeadplay | isValidHeadToHeadPlay;
 
@@ -180,18 +200,27 @@ interface inValidHeadToHeadplay {
 
 interface isValidHeadToHeadPlay {
   isValid: true;
-  details: HeadToHeadDetails;
+  headToHeadDetails: HeadToHeadDetails;
 }
 
 interface HeadToHeadDetails {
   headToHeadRecordId: number;
   userAddress: WalletAddress;
   numberOfPlayers: number;
-  scGameID: number;
+  gameID: number;
   gameDetails: GameDetails;
 }
 
+interface DetailsForWinner {
+  gameType: GameType;
+  numberOfPlayers: number;
+  gameID: number;
+  headToHeadId:number;
+}
+
 type GameDetails = HigherNumberDetails | WordleGameDetails;
+
+type CreatedInTxDetails = WordleCreatedInTxDetails | null;
 
 export type {
   Hash,
@@ -211,6 +240,11 @@ export type {
   ValidationResults,
   HeadToHeadDetails,
   GameDetails,
+  DetailsForWinner,
+  GameCompleteObj,
+  WinnerObj,
+  HeadToHeadScores,
+  CreatedInTxDetails
 };
 
 export {
@@ -222,5 +256,5 @@ export {
   GAME_TYPES_ARR,
   isGameType,
   isHeadToHeadPlayRequest,
-  WinningPlayer,
+  WinStatus,
 };

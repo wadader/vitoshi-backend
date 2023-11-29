@@ -3,10 +3,10 @@ import {
   CompletedWordleWithFilename,
   WordleGameStatus,
   WordleScoreObject,
+  WordleStartResponse,
   guessIsValid,
-  isWordArr,
 } from "../../../types/wordle";
-import { getRandomWord, words_list } from "./utils";
+import { getRandomWord } from "./utils";
 import { env_Vars } from "../../../config/config";
 import { ERR_NO_PROFILE } from "../../../types/error";
 import { image } from "../../../middleware/images/images";
@@ -28,17 +28,21 @@ export async function startWordle(
 
     // const randomWord = "poppy";
 
-    const { createdWordleId } = await wordle.createAndGetId(
+    const { createdWordleId, startTime } = await wordle.createAndGetDetails(
       userAddress,
       getRandomWord()
     );
 
     const gameTimeInSeconds = env_Vars.Game.WORDLE_GAMETIME_SECONDS;
-    res.status(201).json({
+
+    const wordleStartRes: WordleStartResponse = {
       status: true,
       wordleGameId: createdWordleId,
       gameTimeInSeconds,
-    });
+      startTime,
+    };
+
+    res.status(201).json(wordleStartRes);
     setTimeout(() => {
       wordle.abandonWordle(createdWordleId);
     }, Number(gameTimeInSeconds) * 1000);

@@ -51,6 +51,13 @@ type CompletedWordle = WordleResultNormalized & ProfileRecordWithFilename & {};
 
 type TimeFrame = "daily" | "weekly" | "all";
 
+interface WordleStartResponse {
+  status: true;
+  wordleGameId: number;
+  gameTimeInSeconds: number;
+  startTime: number;
+}
+
 interface WordleGameStatus {
   game_already_over: boolean;
   attempts: number;
@@ -131,6 +138,11 @@ interface WordleGameDetails {
 interface CreatedWordleDetails {
   status: true;
   gameTimeInSeconds: number;
+  startTime: number;
+}
+
+interface WordleCreatedInTxDetails {
+  startTime: number;
 }
 
 export type {
@@ -139,6 +151,7 @@ export type {
   CompletedWordleRecord,
   CompletedWordle as CompletedWordleWithFilename,
   TimeFrame,
+  WordleStartResponse,
   WordleGameStatus,
   AttemptedWord,
   CorrectWord,
@@ -150,4 +163,5 @@ export type {
   WordleScoreObject,
   WordleGameDetails,
   CreatedWordleDetails,
+  WordleCreatedInTxDetails,
 };

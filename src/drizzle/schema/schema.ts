@@ -13,6 +13,7 @@ import {
   double,
   float,
   foreignKey,
+  timestamp,
 } from "drizzle-orm/mysql-core";
 
 export const contestantTraits = mysqlTable(
@@ -166,6 +167,7 @@ export const wordles = mysqlTable(
     score: double("score"),
     normalizedScore: float("normalized_score"),
     headToHeadId: int("head_to_head_id").references(() => headToHead.id),
+    isWordleComplete: boolean("is_wordle_complete").notNull().default(false),
   },
   (table) => {
     return {
@@ -198,6 +200,7 @@ export const createGameRequests = mysqlTable("create_game_requests", {
   createdGame: int("created_game_id").references(() => createdGames.id),
   isCreatorReady: boolean("is_creator_ready").notNull().default(false),
   isGameCompleted: boolean("is_game_complete").default(false).notNull(),
+  isGameTied: boolean("is_game_tied").notNull().default(false),
 });
 
 export const joinGameRequests = mysqlTable("join_game_requests", {
@@ -218,7 +221,11 @@ export const createdGames = mysqlTable("created_games", {
   id: int("id").primaryKey().autoincrement(),
   hash: char("tx_hash", { length: 66 }).unique().notNull(),
   creatorWallet: char("creator_wallet", { length: 42 }).notNull(),
+  creatorNftContract: char("creator_nft_contract", { length: 42 }).notNull(),
+  joinerNftContract: char("joiner_nft_contract", { length: 42 }).notNull(),
+  creatorNftId: int("creator_nft_id").notNull(),
   gameId: int("game_id").unique().notNull(),
+  createdAt:timestamp('created_at').notNull().defaultNow(),
   isGameRefunded: boolean("is_game_refunded"),
 });
 
@@ -226,8 +233,11 @@ export const joinedGames = mysqlTable("joined_games", {
   id: int("id").primaryKey().autoincrement(),
   hash: char("tx_hash", { length: 66 }).unique().notNull(),
   joinerWallet: char("joiner_wallet", { length: 42 }).notNull(),
+  joinerNftId: int("joiner_nft_id").notNull(),
   playerNumber: int("player_number").notNull(),
   gameId: int("game_id").notNull(),
+  joinedAt:timestamp('joined_at').notNull().defaultNow(),
+
 });
 
 export const higherNumbers = mysqlTable("higher_numbers", {
@@ -236,6 +246,9 @@ export const higherNumbers = mysqlTable("higher_numbers", {
     .notNull()
     .references(() => players.playerId),
   submittedNumber: int("submitted_number"),
+  isHigherNumberComplete: boolean("is_higher_number_complete")
+    .notNull()
+    .default(false),
   headToHeadId: int("hthr_id").references(() => headToHead.id),
 });
 

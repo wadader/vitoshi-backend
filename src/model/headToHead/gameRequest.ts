@@ -1,5 +1,6 @@
 import {
   CreateGameRequest,
+  CreatedInTxDetails,
   DatabaseRowWithID,
   DbRow,
   GameType,
@@ -13,7 +14,15 @@ import {
   twoPlayerGame_IDs,
 } from "../../types/headToHead";
 import { drizzleDb } from "../../database/database";
-import { and, eq, inArray, or } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  notExists,
+  notInArray,
+  or,
+} from "drizzle-orm";
 
 import {
   createdGames,
@@ -25,15 +34,17 @@ import {
 } from "../../drizzle/schema/schema";
 import { encryptor, wordle } from "../init";
 import { higherNumber } from "../higerNumber.ts/higerNumber";
+import { WordleCreatedInTxDetails } from "../../types/wordle";
 
 async function getWalletFromRequestsTable(
   _gameId: number,
   _playerType: PlayerType,
   _playerNumber: number | undefined
 ): Promise<undefined | WalletAddress> {
+  console.table({ _gameId, _playerNumber, _playerType });
   if (_playerType === "creator") {
     const gameArr = await drizzleDb
-      .select()
+      .select({ creatorWallet: createGameRequests.creatorWallet })
       .from(createGameRequests)
       .innerJoin(
         createdGames,
@@ -43,7 +54,7 @@ async function getWalletFromRequestsTable(
 
     if (gameArr.length !== 1) return;
 
-    const creatorWallet = gameArr[0].create_game_requests.creatorWallet;
+    const creatorWallet = gameArr[0].creatorWallet;
     if (isWalletAddress(creatorWallet)) return creatorWallet;
     else throw `wallet saved is not wallet type:${creatorWallet}`;
   } else {
@@ -51,7 +62,7 @@ async function getWalletFromRequestsTable(
       throw "getting wallet for joiner, but no join number specified";
 
     const gameArr = await drizzleDb
-      .select()
+      .select({ joinerWallet: joinGameRequests.joinerWallet })
       .from(joinGameRequests)
       .innerJoin(joinedGames, eq(joinGameRequests.joinedGame, joinedGames.id))
       .where(
@@ -63,7 +74,7 @@ async function getWalletFromRequestsTable(
 
     if (gameArr.length !== 1) return;
 
-    const joinerWallet = gameArr[0].join_game_requests.joinerWallet;
+    const joinerWallet = gameArr[0].joinerWallet;
     if (!joinerWallet) return;
     if (isWalletAddress(joinerWallet)) return joinerWallet;
     else throw `wallet saved is not wallet type:${joinerWallet}`;
@@ -426,34 +437,9 @@ async function areAllPlayersReady(_gameID: number): Promise<boolean> {
       or(eq(createdGames.gameId, _gameID), eq(joinedGames.gameId, _gameID))
     );
 
-  console.log("areAllAready:", areAllAreadyArr);
-
   return areAllAreadyArr.every(
     (record) => record.isCreatorReady && record.isJoinerReady
   );
-
-  // const isCreatorReady_Promise = drizzleDb
-  //   .selectDistinct({ isCreatorReady: createGameRequests.isCreatorReady })
-  //   .from(createGameRequests)
-  //   .where(eq(createGameRequests.createdGame, _gameID));
-
-  // const areAllJoinerReady_Promise = drizzleDb
-  //   .select({ isJoinerReady: joinGameRequests.isJoinerReady })
-  //   .from(joinGameRequests)
-  //   .where(eq(joinGameRequests.joinedGame, _gameID));
-
-  // const [isCreatorReadyArr, areAllJoinersReadyArr] = await Promise.all([
-  //   isCreatorReady_Promise,
-  //   areAllJoinerReady_Promise,
-  // ]);
-
-  // const isCreatorReady =
-  //   isCreatorReadyArr[0] && isCreatorReadyArr[0].isCreatorReady;
-  // const areAllJoinerReady = areAllJoinersReadyArr.every(
-  //   (joiner) => joiner.isJoinerReady
-  // );
-
-  // return false;
 }
 
 async function getGameIdentifiers(
@@ -526,19 +512,61 @@ async function getGameTypeFromGameId(_gameId: number): Promise<GameType> {
   return gameType;
 }
 
+async function getGamesAwaitingJoiner(gameType: GameType) {
+  let gamesAwaitingJoinerQuery = drizzleDb
+    .select({
+      gameID: createdGames.gameId,
+      creationHash: createdGames.hash,
+      creatorWallet: createdGames.creatorWallet,
+      creatorNftContract: createdGames.creatorNftContract,
+      joinerNftContract: createdGames.joinerNftContract,
+      creatorNftId: createdGames.creatorNftId,
+    })
+    .from(createGameRequests)
+    .innerJoin(gameTypes, eq(gameTypes.name, gameType))
+    .leftJoin(
+      joinGameRequests,
+      eq(joinGameRequests.createGameRequestId, createGameRequests.id)
+    )
+    .innerJoin(
+      createdGames,
+      eq(createdGames.id, createGameRequests.createdGame)
+    )
+    .where(
+      and(
+        isNull(joinGameRequests.id),
+        or(
+          isNull(createdGames.isGameRefunded),
+          eq(createdGames.isGameRefunded, false)
+        )
+      )
+    );
+
+  const gamesAwaitingJoiner = await gamesAwaitingJoinerQuery;
+
+  return { gamesAwaitingJoiner };
+}
+
 // this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
-async function insertGameInTx(
+async function insertGameInTxAndGetDetails(
   _gameType: GameType,
   _headToHeadId: number,
   _playerId: number,
+  _gameID: number,
   tx: Tx
-): Promise<void> {
+): Promise<CreatedInTxDetails> {
   switch (_gameType) {
     case "wordle":
-      await wordle.insertHeadToHeadInTx(_headToHeadId, _playerId, tx);
+      return await wordle.insertInTxAndGetDetails(
+        _headToHeadId,
+        _playerId,
+        _gameID,
+        tx
+      );
       break;
     case "higherNumber":
       await higherNumber.insertHeadToHeadInTx(_headToHeadId, _playerId, tx);
+      return null;
       break;
     default:
       console.error("game type is invalid");
@@ -569,7 +597,8 @@ export {
   getJoinGameReqBy_JoinGameIdentifer,
   getJoinGameIdentifierFromJoinHash,
   getGameTypeFromGameId,
-  insertGameInTx,
+  insertGameInTxAndGetDetails as insertGameInTx,
+  getGamesAwaitingJoiner,
 };
 
 interface GameIdentifiers {

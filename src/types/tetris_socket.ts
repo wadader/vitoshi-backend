@@ -27,7 +27,7 @@ export type Tetris_Socket = Socket<
   Tetris_SocketData
 >;
 
-export type Tetris_Io = Server<
+export type Tetris_Server = Server<
   Tetris_ClientToServerEvents,
   Tetris_ServerToClientEvents,
   DefaultEventsMap,

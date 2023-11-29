@@ -33,6 +33,7 @@ export const corsOptions: cors.CorsOptions = {
   origin: [
     `https://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
     `http://${env_Vars.Auth.THIRDWEB_AUTH_DOMAIN}`,
+    "http://localhost:5174",
   ],
   credentials: true,
 };
