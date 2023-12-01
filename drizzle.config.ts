@@ -12,4 +12,5 @@ export default {
     port: env_Vars.Db.PORT,
     database: env_Vars.Db.NAME,
   },
+  breakpoints: true,
 } satisfies Config;

@@ -1,1 +1,0 @@
-ALTER TABLE `create_game_requests` ADD `is_game_tied` boolean DEFAULT false NOT NULL;

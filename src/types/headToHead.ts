@@ -194,6 +194,18 @@ type GameCompleteObj = WinnerObj | DrawObj;
 
 type ValidationResults = inValidHeadToHeadplay | isValidHeadToHeadPlay;
 
+interface GameAwaitingJoiner {
+  gameID: number;
+  creator: {
+    wallet: WalletAddress;
+    nftContract: WalletAddress;
+    nftID: number;
+  };
+  joiner: {
+    nftContract: WalletAddress;
+  };
+}
+
 interface inValidHeadToHeadplay {
   isValid: false;
 }
@@ -215,7 +227,7 @@ interface DetailsForWinner {
   gameType: GameType;
   numberOfPlayers: number;
   gameID: number;
-  headToHeadId:number;
+  headToHeadId: number;
 }
 
 type GameDetails = HigherNumberDetails | WordleGameDetails;
@@ -244,7 +256,8 @@ export type {
   GameCompleteObj,
   WinnerObj,
   HeadToHeadScores,
-  CreatedInTxDetails
+  CreatedInTxDetails,
+  GameAwaitingJoiner,
 };
 
 export {

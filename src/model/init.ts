@@ -17,19 +17,21 @@ let wordle: Wordle;
 let encryptor: Encryption;
 
 async function init() {
-  profiles = new Profiles();
-  await profiles.createPlayersTable();
-
-  // this will automatically run needed migrations on the database
-  await migrate(drizzleDb, {
-    migrationsFolder: "./src/drizzle/schema/configured",
-  });
   try {
+    profiles = new Profiles();
+    await profiles.createPlayersTable();
+
+    // this will automatically run needed migrations on the database
+    await migrate(drizzleDb, {
+      migrationsFolder: "./src/drizzle/schema/configured",
+    });
+
     console.log("completed migrations");
     areGameTypesDefined();
     areTraitCategoriesAndValuesDefined();
   } catch (err) {
     console.error("migrations failed:", err);
+    throw err;
   }
 
   wordle = new Wordle();

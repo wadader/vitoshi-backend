@@ -3,6 +3,7 @@ import {
   CreatedInTxDetails,
   DatabaseRowWithID,
   DbRow,
+  GameAwaitingJoiner,
   GameType,
   Hash,
   JoinGameRequest,
@@ -542,7 +543,22 @@ async function getGamesAwaitingJoiner(gameType: GameType) {
       )
     );
 
-  const gamesAwaitingJoiner = await gamesAwaitingJoinerQuery;
+  const gamesAwaitingJoinerResults = await gamesAwaitingJoinerQuery;
+
+  // console.log("gamesAwaitingJoinerQuery:", gamesAwaitingJoinerQuery.toSQL());
+
+  const gamesAwaitingJoiner: GameAwaitingJoiner[] =
+    gamesAwaitingJoinerResults.map((game) => ({
+      gameID: game.gameID,
+      creator: {
+        wallet: game.creatorWallet as WalletAddress,
+        nftContract: game.creatorNftContract as WalletAddress,
+        nftID: game.creatorNftId,
+      },
+      joiner: {
+        nftContract: game.joinerNftContract as WalletAddress,
+      },
+    }));
 
   return { gamesAwaitingJoiner };
 }

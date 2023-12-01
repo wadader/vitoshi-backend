@@ -3,7 +3,7 @@ import { verifyUser } from "../middleware/authentication/verifyUser";
 import {
   createGameRequest,
   genericPlay,
-  getToJoinGamesList,
+  get_ToJoinGamesList,
   joinGameRequest,
   markPlayerAsReady,
 } from "../controllers/headToHead/headToHead";
@@ -14,6 +14,6 @@ headToHeadRouter.post("/headToHead", verifyUser, createGameRequest);
 headToHeadRouter.patch("/headToHead/join", verifyUser, joinGameRequest);
 headToHeadRouter.patch("/headToHead/ready", verifyUser, markPlayerAsReady);
 headToHeadRouter.patch("/headToHead/game", verifyUser, genericPlay);
-headToHeadRouter.get("/headToHead/toJoin", getToJoinGamesList);
+headToHeadRouter.get("/headToHead/toJoin", get_ToJoinGamesList);
 
 export { headToHeadRouter };

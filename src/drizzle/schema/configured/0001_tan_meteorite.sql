@@ -1,1 +1,0 @@
-ALTER TABLE `higher_numbers` ADD `is_higher_number_complete` boolean DEFAULT false NOT NULL;

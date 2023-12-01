@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/mysql2";
-import { createConnection,createPool} from "mysql2";
+import { createConnection, createPool } from "mysql2";
 import { env_Vars } from "../config/config";
 import * as completeSchema from "../drizzle/schema/schema";
 
@@ -15,8 +15,8 @@ export const connection = createPool({
   idleTimeout: 60000, // idle connections timeout, in milliseconds, the default value 60000
   queueLimit: 0,
   enableKeepAlive: true,
-  keepAliveInitialDelay: 0
-})
+  keepAliveInitialDelay: 0,
+});
 
 // export const connection = createConnection({
 //   host: env_Vars.Db.HOST,

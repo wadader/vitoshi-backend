@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "1f558f54-3bca-41c8-a770-1d80752cc72a",
+  "id": "c94ba4ec-ff19-46e7-bc01-47e831894abe",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "contestant_traits": {
@@ -194,6 +194,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "is_game_tied": {
+          "name": "is_game_tied",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {},
@@ -272,12 +280,41 @@
           "notNull": true,
           "autoincrement": false
         },
+        "creator_nft_contract": {
+          "name": "creator_nft_contract",
+          "type": "char(42)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "joiner_nft_contract": {
+          "name": "joiner_nft_contract",
+          "type": "char(42)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "creator_nft_id": {
+          "name": "creator_nft_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "game_id": {
           "name": "game_id",
           "type": "int",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
         },
         "is_game_refunded": {
           "name": "is_game_refunded",
@@ -518,6 +555,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "is_higher_number_complete": {
+          "name": "is_higher_number_complete",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "hthr_id": {
           "name": "hthr_id",
           "type": "int",
@@ -710,6 +755,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "joiner_nft_id": {
+          "name": "joiner_nft_id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "player_number": {
           "name": "player_number",
           "type": "int",
@@ -723,6 +775,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "joined_at": {
+          "name": "joined_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
         }
       },
       "indexes": {},

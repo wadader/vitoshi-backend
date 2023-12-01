@@ -546,7 +546,7 @@ export async function genericPlay(
   }
 }
 
-export async function getToJoinGamesList(
+export async function get_ToJoinGamesList(
   req: Request,
   res: Response,
   next: NextFunction
@@ -556,7 +556,7 @@ export async function getToJoinGamesList(
   if (!isGameType(gameType))
     return res.status(400).json({ message: "invalid game" });
 
-  const gamesAwaitingJoiner = await getGamesAwaitingJoiner(gameType);
+  const { gamesAwaitingJoiner } = await getGamesAwaitingJoiner(gameType);
 
   return res.status(200).json(gamesAwaitingJoiner);
 }
