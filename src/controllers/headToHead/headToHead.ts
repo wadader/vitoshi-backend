@@ -22,6 +22,8 @@ import {
   isHeadToHeadReqBody,
   isJoinGameRequestBody,
   isWalletAddress,
+  WalletAddress,
+  ValidatedQueryParams,
 } from "../../types/headToHead";
 import { NextFunction, Request, Response } from "express";
 
@@ -353,23 +355,50 @@ export async function joinGameRequest(
       return res.status(401).json({ message: "creator not same as user" });
 
     async function getGameIdFromLogs(_joinTxHash: string): Promise<number> {
-      const receipt = await gameLock.provider.getTransactionReceipt(
-        _joinTxHash
+      const MAX_RETRIES = 10;
+      const RETRY_DELAY_MS = 1000; // 1 second
+      const transactionRetrievalError = new Error(
+        `Failed to retrieve transaction receipt after ${MAX_RETRIES} attempts`
       );
-      let iface = new ethers.utils.Interface(gameLockAbiWithErc721);
+      const GAME_ID_NOT_FOUND_MSG = "gameId of joined game not found from logs";
 
-      let logs = receipt.logs;
-      for (let i = 0; i < logs.length; i++) {
-        const logI = logs[i];
-        if (logI) {
-          let parsed = iface.parseLog(logI);
-          if (parsed.signature === "gameJoined(uint256,address)") {
-            let args = parsed.args;
-            return args.gameId.toNumber() as number;
-          }
+      let receipt;
+      for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+        try {
+          console.log(`attempt ${attempt + 1} at fetching tx:${_joinTxHash}`);
+          receipt = await gameLock.provider.getTransactionReceipt(_joinTxHash);
+          if (receipt) break;
+        } catch (error) {
+          if (attempt === MAX_RETRIES - 1) throw transactionRetrievalError;
+          await delay(RETRY_DELAY_MS);
         }
       }
-      throw "gameId of joined game not found from logs";
+
+      function parseGameIdFromReceipt(
+        receipt: ethers.providers.TransactionReceipt,
+        iface: ethers.utils.Interface
+      ): number | null {
+        for (const log of receipt.logs) {
+          if (log) {
+            const parsed = iface.parseLog(log);
+            if (parsed.signature === "gameJoined(uint256,address)") {
+              return parsed.args.gameId.toNumber() as number;
+            }
+          }
+        }
+        return null;
+      }
+
+      if (!receipt) throw transactionRetrievalError;
+
+      let iface = new ethers.utils.Interface(gameLockAbiWithErc721);
+      const gameId = parseGameIdFromReceipt(receipt, iface);
+
+      if (gameId !== null) {
+        return gameId;
+      }
+
+      throw new Error(GAME_ID_NOT_FOUND_MSG);
     }
 
     let gameId = await getGameIdFromLogs(joinGameRequest.txHash);
@@ -552,11 +581,25 @@ export async function get_ToJoinGamesList(
   next: NextFunction
 ) {
   const gameType = String(req.query.gameType);
+  const gameID = Number(req.query.gameID);
+  const creatorNftContract = req.query.creatorNftContract as unknown;
+  const joinerNftContract = req.query.joinerNftContract as unknown;
+  const creatorWalletAddress = req.query.creatorWalletAddress as unknown;
 
   if (!isGameType(gameType))
     return res.status(400).json({ message: "invalid game" });
 
-  const { gamesAwaitingJoiner } = await getGamesAwaitingJoiner(gameType);
+  const validatedParams = validateAndTypeQueryParams(
+    gameID,
+    creatorNftContract,
+    joinerNftContract,
+    creatorWalletAddress
+  );
+
+  const { gamesAwaitingJoiner } = await getGamesAwaitingJoiner(
+    gameType,
+    validatedParams
+  );
 
   return res.status(200).json(gamesAwaitingJoiner);
 }
@@ -934,4 +977,32 @@ function cleanupAfterGameComplete(_gameType: GameType, _gameId: number) {
     case "wordle":
       wordle.clearGameToWord(_gameId);
   }
+}
+
+function validateAndTypeQueryParams(
+  gameID: unknown,
+  creatorNftContract: unknown,
+  joinerNftContract: unknown,
+  creatorWalletAddress: unknown
+): ValidatedQueryParams {
+  return {
+    gameID:
+      typeof gameID !== "number" || Number.isNaN(gameID) ? undefined : gameID,
+    creatorNftContract:
+      creatorNftContract && typeof creatorNftContract === "string"
+        ? creatorNftContract
+        : undefined,
+    joinerNftContract:
+      joinerNftContract && typeof joinerNftContract === "string"
+        ? joinerNftContract
+        : undefined,
+    creatorWalletAddress:
+      creatorWalletAddress && typeof creatorWalletAddress === "string"
+        ? creatorWalletAddress
+        : undefined,
+  };
+}
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }

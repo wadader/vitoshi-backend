@@ -51,6 +51,13 @@ interface twoPlayerGame_IDs {
   joinedGame_ID: number;
 }
 
+interface ValidatedQueryParams {
+  gameID?: number;
+  creatorNftContract?: string;
+  joinerNftContract?: string;
+  creatorWalletAddress?: string;
+}
+
 function isHeadToHeadReqBody(value: unknown): value is HeadToHeadReqBody {
   if (typeof value !== "object" || value === null) return false;
 
@@ -258,6 +265,7 @@ export type {
   HeadToHeadScores,
   CreatedInTxDetails,
   GameAwaitingJoiner,
+  ValidatedQueryParams,
 };
 
 export {

@@ -45,10 +45,8 @@ export class HeadToHeadIo {
 
     const onConnection = (socket: HeadToHead_Socket) => {
       if (socket.recovered) {
-        console.log("socket restored-rooms: ", socket.rooms);
         // recovery was successful: socket.id, socket.rooms and socket.data were restored
       } else {
-        console.log("new socket-rooms: ", socket.rooms);
         // new or unrecoverable session
       }
 

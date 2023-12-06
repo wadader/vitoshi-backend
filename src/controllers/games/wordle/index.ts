@@ -20,11 +20,11 @@ export async function startWordle(
   try {
     const userAddress: string = req.body.userAddress;
 
-    const gamesInPast = await wordle.getTimesGamePlayedToday(userAddress);
-    if (gamesInPast > env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD)
-      return res
-        .status(400)
-        .json({ gamesInPast, message: "Attempts in time period exceeded" });
+    // const gamesInPast = await wordle.getTimesGamePlayedToday(userAddress);
+    // if (gamesInPast > env_Vars.Game.WORDLE_ATTEMPTS_PER_TIME_PERIOD)
+    //   return res
+    //     .status(400)
+    //     .json({ gamesInPast, message: "Attempts in time period exceeded" });
 
     // const randomWord = "poppy";
 

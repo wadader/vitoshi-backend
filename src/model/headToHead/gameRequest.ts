@@ -9,21 +9,14 @@ import {
   JoinGameRequest,
   PlayerType,
   Tx,
+  ValidatedQueryParams as GetGamesAwaitingJoinerQueryParams,
   WalletAddress,
   isGameType,
   isWalletAddress,
   twoPlayerGame_IDs,
 } from "../../types/headToHead";
 import { drizzleDb } from "../../database/database";
-import {
-  and,
-  eq,
-  inArray,
-  isNull,
-  notExists,
-  notInArray,
-  or,
-} from "drizzle-orm";
+import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
 
 import {
   createdGames,
@@ -513,7 +506,17 @@ async function getGameTypeFromGameId(_gameId: number): Promise<GameType> {
   return gameType;
 }
 
-async function getGamesAwaitingJoiner(gameType: GameType) {
+async function getGamesAwaitingJoiner(
+  gameType: GameType,
+  params: GetGamesAwaitingJoinerQueryParams
+) {
+  const {
+    gameID,
+    creatorNftContract,
+    joinerNftContract,
+    creatorWalletAddress,
+  } = params;
+
   let gamesAwaitingJoinerQuery = drizzleDb
     .select({
       gameID: createdGames.gameId,
@@ -539,6 +542,20 @@ async function getGamesAwaitingJoiner(gameType: GameType) {
         or(
           isNull(createdGames.isGameRefunded),
           eq(createdGames.isGameRefunded, false)
+        ),
+        or(
+          gameID !== undefined
+            ? like(createdGames.gameId, `${gameID}%`)
+            : undefined,
+          creatorNftContract !== undefined
+            ? like(createdGames.creatorNftContract, `%${creatorNftContract}%`)
+            : undefined,
+          joinerNftContract !== undefined
+            ? like(createdGames.joinerNftContract, `%${joinerNftContract}%`)
+            : undefined,
+          creatorWalletAddress !== undefined
+            ? like(createdGames.creatorWallet, `%${creatorWalletAddress}%`)
+            : undefined
         )
       )
     );
