@@ -23,12 +23,14 @@ CREATE TABLE
 		`are_all_joiners_ready` boolean NOT NULL DEFAULT false,
 		`creation_tx_hash` char(66) NOT NULL,
 		`creator_wallet` char(42) NOT NULL,
-		`create_game_identifier` varchar(200) NOT NULL,
+		`create_game_identifier` varchar(200) NOT NULL COLLATE utf8mb4_general_ci,
 		`is_created` boolean NOT NULL DEFAULT false,
 		`created_game_id` int,
 		`is_creator_ready` boolean NOT NULL DEFAULT false,
 		`is_game_complete` boolean NOT NULL DEFAULT false,
 		`is_game_tied` boolean NOT NULL DEFAULT false,
+		`is_game_private` boolean,
+		`private_game_joiner` char(42),
 		CONSTRAINT `create_game_requests_id` PRIMARY KEY (`id`),
 		CONSTRAINT `create_game_requests_creation_tx_hash_unique` UNIQUE (`creation_tx_hash`),
 		CONSTRAINT `create_game_requests_create_game_identifier_unique` UNIQUE (`create_game_identifier`)
@@ -107,7 +109,7 @@ CREATE TABLE
 		`join_tx_hash` char(66),
 		`joiner_wallet` char(42),
 		`player_number` int NOT NULL,
-		`join_game_identifier` varchar(200),
+		`join_game_identifier` varchar(200) COLLATE utf8mb4_general_ci,
 		`joined_game_table_id` int,
 		`is_joiner_ready` boolean NOT NULL DEFAULT false,
 		`game_request_id` int NOT NULL,
@@ -128,26 +130,6 @@ CREATE TABLE
 		`joined_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
 		CONSTRAINT `joined_games_id` PRIMARY KEY (`id`),
 		CONSTRAINT `joined_games_tx_hash_unique` UNIQUE (`tx_hash`)
-	);
-
---> statement-breakpoint
-CREATE TABLE
-	`login` (
-		`nonce` varchar(36) NOT NULL,
-		CONSTRAINT `login_nonce` PRIMARY KEY (`nonce`)
-	);
-
---> statement-breakpoint
-CREATE TABLE
-	`players` (
-		`player_id` int AUTO_INCREMENT NOT NULL,
-		`user_address` char(42) NOT NULL,
-		`user_name` varchar(22) NOT NULL,
-		`pfp_location` varchar(255) NOT NULL,
-		CONSTRAINT `players_player_id` PRIMARY KEY (`player_id`),
-		CONSTRAINT `pfp_location` UNIQUE (`pfp_location`),
-		CONSTRAINT `user_address` UNIQUE (`user_address`),
-		CONSTRAINT `user_name` UNIQUE (`user_name`)
 	);
 
 --> statement-breakpoint
@@ -188,28 +170,6 @@ CREATE TABLE
 	);
 
 --> statement-breakpoint
-CREATE TABLE
-	`wordles` (
-		`wordle_id` int AUTO_INCREMENT NOT NULL,
-		`word` varchar(255) NOT NULL,
-		`player_id` int NOT NULL,
-		`is_wordle_running` boolean NOT NULL,
-		`has_user_won` boolean NOT NULL DEFAULT false,
-		`attempts` int NOT NULL DEFAULT 0,
-		`start_time` bigint NOT NULL,
-		`end_time` bigint,
-		`play_time` bigint,
-		`score` double,
-		`normalized_score` float,
-		`head_to_head_id` int,
-		`is_wordle_complete` boolean NOT NULL DEFAULT false,
-		CONSTRAINT `wordles_wordle_id` PRIMARY KEY (`wordle_id`)
-	);
-
---> statement-breakpoint
-CREATE INDEX `player_id` ON `wordles` (`player_id`);
-
---> statement-breakpoint
 ALTER TABLE `contestant_traits` ADD CONSTRAINT `contestant_traits_contestant_id_contestants_id_fk` FOREIGN KEY (`contestant_id`) REFERENCES `contestants` (`id`) ON DELETE no action ON UPDATE no action;
 
 --> statement-breakpoint
@@ -247,9 +207,3 @@ ALTER TABLE `trait_values` ADD CONSTRAINT `trait_values_trait_id_traits_id_fk` F
 
 --> statement-breakpoint
 ALTER TABLE `winners` ADD CONSTRAINT `winners_winner_head_to_head_id_fk` FOREIGN KEY (`winner`) REFERENCES `head_to_head` (`id`) ON DELETE no action ON UPDATE no action;
-
---> statement-breakpoint
-ALTER TABLE `wordles` ADD CONSTRAINT `wordles_player_id_players_player_id_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`player_id`) ON DELETE no action ON UPDATE no action;
-
---> statement-breakpoint
-ALTER TABLE `wordles` ADD CONSTRAINT `wordles_head_to_head_id_head_to_head_id_fk` FOREIGN KEY (`head_to_head_id`) REFERENCES `head_to_head` (`id`) ON DELETE no action ON UPDATE no action;

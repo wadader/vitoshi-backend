@@ -3,7 +3,7 @@ import {
   CreatedInTxDetails,
   DatabaseRowWithID,
   DbRow,
-  GameAwaitingJoiner,
+  OpenGames,
   GameType,
   Hash,
   JoinGameRequest,
@@ -16,7 +16,7 @@ import {
   twoPlayerGame_IDs,
 } from "../../types/headToHead";
 import { drizzleDb } from "../../database/database";
-import { and, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, not, or } from "drizzle-orm";
 
 import {
   createdGames,
@@ -28,14 +28,12 @@ import {
 } from "../../drizzle/schema/schema";
 import { encryptor, wordle } from "../init";
 import { higherNumber } from "../higerNumber.ts/higerNumber";
-import { WordleCreatedInTxDetails } from "../../types/wordle";
 
 async function getWalletFromRequestsTable(
   _gameId: number,
   _playerType: PlayerType,
   _playerNumber: number | undefined
 ): Promise<undefined | WalletAddress> {
-  console.table({ _gameId, _playerNumber, _playerType });
   if (_playerType === "creator") {
     const gameArr = await drizzleDb
       .select({ creatorWallet: createGameRequests.creatorWallet })
@@ -375,7 +373,8 @@ async function insertCreateGameRequestAndGetIdentifier(
   _txHash: string,
   _creatorWallet: string,
   _numberOfPlayers: number,
-  _createdGameId?: number
+  _createdGameId?: number,
+  _privateGame?: { isPrivate: true; joinerAddress: WalletAddress }
 ): Promise<string> {
   const gameIdentifierString = `${_txHash}_${_creatorWallet}`;
   const game_identifier = encryptor
@@ -397,12 +396,14 @@ async function insertCreateGameRequestAndGetIdentifier(
     isCreated: _createdGameId !== undefined ? true : false,
     createdGame: _createdGameId,
     createGameIdentifier: game_identifier,
+    isGamePrivate: _privateGame ? true : undefined,
+    privateGameJoiner: _privateGame ? _privateGame.joinerAddress : undefined,
   });
 
   return game_identifier;
 }
 
-async function getCreatedGameWithHash(
+async function getCreatedGameIDWithHash(
   _txHash: Hash
 ): Promise<number | undefined> {
   const foundGame = await drizzleDb.query.createdGames.findFirst({
@@ -508,7 +509,8 @@ async function getGameTypeFromGameId(_gameId: number): Promise<GameType> {
 
 async function getGamesAwaitingJoiner(
   gameType: GameType,
-  params: GetGamesAwaitingJoinerQueryParams
+  params: GetGamesAwaitingJoinerQueryParams,
+  joinerAddress: WalletAddress
 ) {
   const {
     gameID,
@@ -525,6 +527,7 @@ async function getGamesAwaitingJoiner(
       creatorNftContract: createdGames.creatorNftContract,
       joinerNftContract: createdGames.joinerNftContract,
       creatorNftId: createdGames.creatorNftId,
+      isGamePrivate: createGameRequests.isGamePrivate,
     })
     .from(createGameRequests)
     .innerJoin(gameTypes, eq(gameTypes.name, gameType))
@@ -556,16 +559,23 @@ async function getGamesAwaitingJoiner(
           creatorWalletAddress !== undefined
             ? like(createdGames.creatorWallet, `%${creatorWalletAddress}%`)
             : undefined
+        ),
+        or(
+          or(
+            eq(createGameRequests.isGamePrivate, false),
+            isNull(createGameRequests.isGamePrivate)
+          ),
+          eq(createGameRequests.privateGameJoiner, joinerAddress)
         )
       )
     );
 
   const gamesAwaitingJoinerResults = await gamesAwaitingJoinerQuery;
 
-  // console.log("gamesAwaitingJoinerQuery:", gamesAwaitingJoinerQuery.toSQL());
+  const openGames: OpenGames = { private: [], public: [] };
 
-  const gamesAwaitingJoiner: GameAwaitingJoiner[] =
-    gamesAwaitingJoinerResults.map((game) => ({
+  gamesAwaitingJoinerResults.forEach((game) => {
+    const singleGame = {
       gameID: game.gameID,
       creator: {
         wallet: game.creatorWallet as WalletAddress,
@@ -575,9 +585,13 @@ async function getGamesAwaitingJoiner(
       joiner: {
         nftContract: game.joinerNftContract as WalletAddress,
       },
-    }));
+    };
 
-  return { gamesAwaitingJoiner };
+    if (game.isGamePrivate) openGames.private.push(singleGame);
+    else openGames.public.push(singleGame);
+  });
+
+  return { openGames };
 }
 
 // this is for the game proper, like wordle, highernumber etc. not for creating headToHeads
@@ -621,7 +635,7 @@ export {
   getGameReqByCreateGameReqId as getGameReqById,
   getIsPlayerReady,
   insertCreateGameRequestAndGetIdentifier,
-  getCreatedGameWithHash,
+  getCreatedGameIDWithHash as getCreatedGameWithHash,
   areAllPlayersReady,
   getCreatedAndJoined_ID_By_GameID,
   getGameIdentifiers,

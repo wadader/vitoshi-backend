@@ -14,6 +14,6 @@ headToHeadRouter.post("/headToHead", verifyUser, createGameRequest);
 headToHeadRouter.patch("/headToHead/join", verifyUser, joinGameRequest);
 headToHeadRouter.patch("/headToHead/ready", verifyUser, markPlayerAsReady);
 headToHeadRouter.patch("/headToHead/game", verifyUser, genericPlay);
-headToHeadRouter.get("/headToHead/toJoin", get_ToJoinGamesList);
+headToHeadRouter.get("/headToHead/toJoin", verifyUser,get_ToJoinGamesList);
 
 export { headToHeadRouter };

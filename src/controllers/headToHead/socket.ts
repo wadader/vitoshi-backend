@@ -232,8 +232,6 @@ export class HeadToHeadIo {
     try {
       const gameIdentifier = socket.handshake.auth.gameIdentifier;
 
-      console.log("gameIdentifier:", gameIdentifier);
-
       if (!gameIdentifier) {
         // const authErr = new Error("auth incomplete");
         return socketNext();

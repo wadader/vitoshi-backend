@@ -23,6 +23,12 @@ interface CreateGameRequestBody {
   gameType: GameType;
   txHash: Hash;
   wallet: WalletAddress;
+  private?: PrivateGame;
+}
+
+interface PrivateGame {
+  isPrivate: true;
+  joinerAddress: WalletAddress;
 }
 
 interface JoinGameRequestBody {
@@ -82,12 +88,25 @@ function isCreateGameRequestBody(
     "txHash" in value &&
     typeof value.txHash === "string" &&
     isHash(value.txHash);
-  const creatorWalletExists =
+  const walletExists =
     "wallet" in value &&
     typeof value.wallet === "string" &&
     isWalletAddress(value.wallet);
 
-  return gameTypeExists && txHashExists && creatorWalletExists;
+  const privateExistsOrOmitted =
+    !("private" in value) ||
+    ("private" in value &&
+      typeof value.private === "object" &&
+      value.private !== null &&
+      "isPrivate" in value.private &&
+      value.private.isPrivate === true &&
+      "joinerAddress" in value.private &&
+      typeof value.private.joinerAddress === "string" &&
+      isWalletAddress(value.private.joinerAddress));
+
+  return (
+    gameTypeExists && txHashExists && walletExists && privateExistsOrOmitted
+  );
 }
 
 function isJoinGameRequestBody(value: unknown): value is JoinGameRequestBody {
@@ -213,6 +232,11 @@ interface GameAwaitingJoiner {
   };
 }
 
+type OpenGames = {
+  private: GameAwaitingJoiner[];
+  public: GameAwaitingJoiner[];
+};
+
 interface inValidHeadToHeadplay {
   isValid: false;
 }
@@ -264,7 +288,7 @@ export type {
   WinnerObj,
   HeadToHeadScores,
   CreatedInTxDetails,
-  GameAwaitingJoiner,
+  OpenGames,
   ValidatedQueryParams,
 };
 

@@ -176,8 +176,6 @@ class GameLock {
     this.gameLockContract.on(
       this.gameLockContract.filters["gameJoined"](),
       async (_gameId, _joiner, gameJoinedEvent) => {
-        console.log("sc:gameJoined-----");
-        console.table({ _gameId, _joiner });
 
         try {
           const txHash = gameJoinedEvent.transactionHash;
@@ -323,7 +321,8 @@ export async function createGameRequest(
       createGameRequest.txHash,
       createGameRequest.wallet,
       NUMBER_OF_PLAYERS,
-      createdGame_Id
+      createdGame_Id,
+      createGameRequest.private
     );
 
     const createGameRequestResponse: CreateGameRequestResponse = {
@@ -581,13 +580,17 @@ export async function get_ToJoinGamesList(
   next: NextFunction
 ) {
   const gameType = String(req.query.gameType);
+
+  if (!isGameType(gameType))
+    return res.status(400).json({ message: "invalid game" });
+
   const gameID = Number(req.query.gameID);
+
   const creatorNftContract = req.query.creatorNftContract as unknown;
   const joinerNftContract = req.query.joinerNftContract as unknown;
   const creatorWalletAddress = req.query.creatorWalletAddress as unknown;
 
-  if (!isGameType(gameType))
-    return res.status(400).json({ message: "invalid game" });
+  const joinerAddress = req.body.userAddress as WalletAddress;
 
   const validatedParams = validateAndTypeQueryParams(
     gameID,
@@ -596,12 +599,13 @@ export async function get_ToJoinGamesList(
     creatorWalletAddress
   );
 
-  const { gamesAwaitingJoiner } = await getGamesAwaitingJoiner(
+  const { openGames } = await getGamesAwaitingJoiner(
     gameType,
-    validatedParams
+    validatedParams,
+    joinerAddress
   );
 
-  return res.status(200).json(gamesAwaitingJoiner);
+  return res.status(200).json(openGames);
 }
 
 function countDownToGameStart(
@@ -789,7 +793,6 @@ const STARTING_COUNT = 5;
 const COUNTDOWN_DELAY_IN_MS = 2000;
 const FOUR_SECONDS = 4000;
 
-// Error handler
 function sendErrorResponse(
   res: Response,
   message: string,

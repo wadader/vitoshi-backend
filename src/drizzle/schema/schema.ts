@@ -201,6 +201,8 @@ export const createGameRequests = mysqlTable("create_game_requests", {
   isCreatorReady: boolean("is_creator_ready").notNull().default(false),
   isGameCompleted: boolean("is_game_complete").default(false).notNull(),
   isGameTied: boolean("is_game_tied").notNull().default(false),
+  isGamePrivate: boolean("is_game_private"),
+  privateGameJoiner: char("private_game_joiner", { length: 42 }),
 });
 
 export const joinGameRequests = mysqlTable("join_game_requests", {
@@ -225,7 +227,7 @@ export const createdGames = mysqlTable("created_games", {
   joinerNftContract: char("joiner_nft_contract", { length: 42 }).notNull(),
   creatorNftId: int("creator_nft_id").notNull(),
   gameId: int("game_id").unique().notNull(),
-  createdAt:timestamp('created_at').notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
   isGameRefunded: boolean("is_game_refunded"),
 });
 
@@ -236,8 +238,7 @@ export const joinedGames = mysqlTable("joined_games", {
   joinerNftId: int("joiner_nft_id").notNull(),
   playerNumber: int("player_number").notNull(),
   gameId: int("game_id").notNull(),
-  joinedAt:timestamp('joined_at').notNull().defaultNow(),
-
+  joinedAt: timestamp("joined_at").notNull().defaultNow(),
 });
 
 export const higherNumbers = mysqlTable("higher_numbers", {

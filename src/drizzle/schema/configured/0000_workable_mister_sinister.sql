@@ -29,6 +29,8 @@ CREATE TABLE
 		`is_creator_ready` boolean NOT NULL DEFAULT false,
 		`is_game_complete` boolean NOT NULL DEFAULT false,
 		`is_game_tied` boolean NOT NULL DEFAULT false,
+		`is_game_private` boolean,
+		`private_game_joiner` char(42),
 		CONSTRAINT `create_game_requests_id` PRIMARY KEY (`id`),
 		CONSTRAINT `create_game_requests_creation_tx_hash_unique` UNIQUE (`creation_tx_hash`),
 		CONSTRAINT `create_game_requests_create_game_identifier_unique` UNIQUE (`create_game_identifier`)
