@@ -68,7 +68,6 @@ export class Wordle {
           head_to_head_id INT,
           FOREIGN KEY (player_id) REFERENCES players(player_id),
           FOREIGN KEY (head_to_head_id) REFERENCES head_to_head(id)
-
       );`;
 
       connection.query(createWordlesTableQuery, async function (err, result) {
