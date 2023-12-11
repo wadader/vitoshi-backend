@@ -176,7 +176,6 @@ class GameLock {
     this.gameLockContract.on(
       this.gameLockContract.filters["gameJoined"](),
       async (_gameId, _joiner, gameJoinedEvent) => {
-
         try {
           const txHash = gameJoinedEvent.transactionHash;
 
@@ -344,13 +343,14 @@ export async function joinGameRequest(
 ) {
   try {
     const joinGameRequest = req.body as unknown;
+    const userAddress = req.body.userAddress as string;
 
     if (!isJoinGameRequestBody(joinGameRequest))
       return res
         .status(400)
         .json({ message: "join game request incomplete/invalid" });
 
-    if (joinGameRequest.wallet != req.body.userAddress)
+    if (joinGameRequest.wallet != userAddress)
       return res.status(401).json({ message: "creator not same as user" });
 
     async function getGameIdFromLogs(_joinTxHash: string): Promise<number> {
@@ -407,6 +407,14 @@ export async function joinGameRequest(
     if (createdGameReq_ID === null) throw "game not created yet";
 
     const gameReq = await getGameReqById(createdGameReq_ID);
+
+    if (
+      gameReq?.create_game_requests.isGamePrivate &&
+      gameReq.create_game_requests.privateGameJoiner !== userAddress
+    )
+      return res
+        .status(400)
+        .json({ message: "not authorized to join private game" });
 
     let gameIdentifier: string | null;
 
